@@ -1,5 +1,6 @@
 package apptive.fin.notification.controller;
 
+import apptive.fin.auth.security.AuthUserDetails;
 import apptive.fin.notification.NotificationProperties;
 import apptive.fin.notification.dto.SendVerificationRequest;
 import apptive.fin.notification.service.EmailVerificationService;
@@ -26,10 +27,10 @@ public class EmailVerificationController {
     @Operation(summary = "인증 이메일 발송", description = "사용자에게 인증 이메일을 발송합니다.")
     @PostMapping("/send-verification")
     public ResponseEntity<Void> sendVerification(
-            @AuthenticationPrincipal Long userId,
+            @AuthenticationPrincipal AuthUserDetails userDetails,
             @Valid @RequestBody SendVerificationRequest request
     ) {
-        emailVerificationService.sendVerificationEmail(userId, request.email());
+        emailVerificationService.sendVerificationEmail(userDetails.getId(), request.email());
         return ResponseEntity.ok().build();
     }
 
