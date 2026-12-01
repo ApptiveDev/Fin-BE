@@ -25,6 +25,39 @@
 
 루트 `docker-compose.yml`은 로컬 개발 DB용이라 배포와 무관하다.
 
+### dev 서버 메모리
+
+dev 서버(e2-micro, RAM 954MB)에는 backend, postgres, nginx, Ops Agent가 함께 돈다. 메모리가 모자라 놀고 있던 JVM 페이지가 swap(pd-standard 디스크)으로 밀려나면, 그 뒤 첫 요청이 10초 넘게 걸린다(2026-11-30 측정, `/api/categories` 11.8초).
+
+swap은 zram(메모리 압축)을 먼저 쓰고 디스크 swap은 예비로 둔다. 서버에 직접 설정한 것이라 배포와 무관하다.
+
+- `apt install systemd-zram-generator` 후 `/etc/systemd/zram-generator.conf`:
+
+  ```ini
+  [zram0]
+  zram-size = ram / 2
+  compression-algorithm = zstd
+  swap-priority = 100
+  ```
+
+- 설치 직후에는 기본값(lzo-rle)으로 먼저 올라오므로, 설정 파일을 만든 뒤 `sudo systemctl restart systemd-zram-setup@zram0`를 실행한다.
+- 기존 `/swapfile`(2GB)은 우선순위 -2로 남긴다.
+- 적용 후 14시간 놀린 뒤 첫 요청: 검색 2.8초, 은행 목록 0.7초. 두 번째 요청부터는 0.03~0.27초(2026-12-01).
+
+backend JVM은 메모리를 덜 쓰는 OpenJ9(IBM Semeru)를 쓴다. 같은 jar를 1GB/2CPU 컨테이너에서 300라운드 부하를 준 뒤 잰 java RSS는 다음과 같다(로컬, 2026-12-01).
+
+| JVM, 옵션 | RSS |
+| --- | --- |
+| Temurin `-Xms256m -Xmx256m` (이전) | 409MB |
+| Temurin + SerialGC, C1만, 코드 캐시 32MB, `-Xss512k` | 330MB |
+| OpenJ9 `-Xms256m -Xmx256m` | 315MB |
+| OpenJ9 + 현재 `Dockerfile` 옵션 | 291MB (5분 idle 후 282MB) |
+
+응답 시간 차이는 오차 범위였고, 기동은 1~3초 느려졌다.
+
+- 공유 클래스 캐시(`-Xshareclasses`, AOT)는 쓰지 않는다. 기동이 약 1초 빨라지지만, 캐시를 처음 채우는 기동은 10초 더 걸린다. fat jar가 배포마다 바뀌므로 매번 다시 채울 것으로 보고, 이를 피하려면 jar를 풀어 라이브러리를 분리하거나 이미지 빌드 때 캐시를 미리 채워야 한다.
+- HotSpot 전용 `-XX` 옵션은 OpenJ9에서 효과가 없다. JVM 보안 공지는 IBM Semeru 기준으로 확인한다. 예를 들어 Java4Shell(CVE-2026-114938)은 HotSpot의 Base64 intrinsic 문제라 OpenJ9에는 해당하지 않는다.
+
 ## GitHub Environment
 
 Fin-BE 레포의 Environment `dev`, `prod`에 둔다.
