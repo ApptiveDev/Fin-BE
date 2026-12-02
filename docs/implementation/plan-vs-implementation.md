@@ -61,6 +61,6 @@
 
 루트 [README](../../README.md)의 API 설명 중 코드와 다른 부분이다. README를 고칠 때 참고한다.
 
-- 추천 응답 필드 이름: README는 `productDetails`, 코드는 `productCardSummaries`(`ProductSearchResultDto`).
+- 추천 응답 필드: README에는 `productDetails`가 있지만 코드에는 없다. 카드에 필요한 상세는 상세 API로 따로 받는다.
 - `/term`: README는 `GET /`, `POST /agree`, 코드는 `GET /term`, `POST /term`.
 - README 표에 없는 엔드포인트: `GET·PUT·DELETE /user/me/profile`, `GET /providers/banks`, `POST /search/products/{id}/detail`(본문에 설명만 있음).
