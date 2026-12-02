@@ -55,7 +55,7 @@ sequenceDiagram
 | `/oauth2/authorization/**`, `/login/oauth2/**` | O | O | O |
 | `POST /auth/refresh`, `POST /auth/logout` | O (쿠키 필요) | O | O |
 | `GET /api/categories`, `GET /providers/banks` | O | O | O |
-| `POST /search/dynamic-form`, `GET·POST /search/products`, `POST /search/products/{id}/detail` | O | O | O |
+| `POST /search/dynamic-form`, `GET·POST /search/products`, `POST /search/products/{id}/detail`, `POST /search/products/details` | O | O | O |
 | `GET·POST /term` | X | O | O |
 | `GET·PATCH·DELETE /user/me` | X | O | O |
 | `GET·PUT·DELETE /user/me/profile` | X | X | O |

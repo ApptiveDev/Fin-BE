@@ -15,6 +15,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.Collections;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -22,6 +24,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,6 +75,30 @@ class ControllerAuthorizationIntegrationTest extends IntegrationTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/search/products/details")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productId\":999999}]}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void 상세_배치는_상품_목록이_비었거나_200개를_넘으면_거절한다() throws Exception {
+        mockMvc.perform(post("/search/products/details")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[]}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/search/products/details")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(detailsBody(200)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/search/products/details")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(detailsBody(201)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -192,4 +219,7 @@ class ControllerAuthorizationIntegrationTest extends IntegrationTestSupport {
         return user(new AuthUserDetails(userId, role));
     }
 
+    private String detailsBody(int count) {
+        return "{\"items\":[" + String.join(",", Collections.nCopies(count, "{\"productId\":999999}")) + "]}";
+    }
 }
