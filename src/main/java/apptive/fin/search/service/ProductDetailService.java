@@ -6,16 +6,19 @@ import apptive.fin.global.error.BusinessException;
 import apptive.fin.search.SearchErrorCode;
 import apptive.fin.search.dto.ApplyLink;
 import apptive.fin.search.dto.BankDetailDto;
+import apptive.fin.search.dto.DetailedOptionsDto;
 import apptive.fin.search.dto.GovernmentDetailDto;
 import apptive.fin.search.dto.PreferentialConditionDto;
 import apptive.fin.search.dto.ProductDetailRequestDto;
 import apptive.fin.search.dto.ProductDetailResponseDto;
+import apptive.fin.search.dto.ProductDetailsRequestDto;
 import apptive.fin.search.dto.RateTableRowDto;
 import apptive.fin.search.dto.ResolvedKeywords;
 import apptive.fin.search.dto.SearchRequestDto;
 import apptive.fin.search.entity.Product;
 import apptive.fin.search.entity.ProductProperty;
 import apptive.fin.search.entity.ProductSource;
+import apptive.fin.search.enums.ProductCategoryEnum;
 import apptive.fin.search.enums.ProductType;
 import apptive.fin.search.repository.ProductRepository;
 import apptive.fin.search.util.ApplyLinkResolver;
@@ -28,8 +31,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -61,18 +68,88 @@ public class ProductDetailService {
         // properties/keywords/preferentialRates 모두 @BatchSize라 lazy 접근으로 충분 (커스텀 fetch 쿼리 불필요)
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new BusinessException(SearchErrorCode.PRODUCT_NOT_FOUND));
+        if (!hasProperty(product, req.productPropertyId())) {
+            throw new BusinessException(SearchErrorCode.PRODUCT_NOT_FOUND);
+        }
 
-        List<OptionRequestDto> options =
-                req.options() != null ? req.options() : List.of();
-        SearchRequestDto calcRequest = new SearchRequestDto(options, req.detailedOptions(), req.category());
+        SearchRequestDto calcRequest = calcRequest(req.options(), req.detailedOptions(), req.category());
         ResolvedKeywords keywords = resolveKeywordService.resolveKeywords(calcRequest);
+        return detailOf(
+                product,
+                req.productPropertyId(),
+                calcRequest,
+                keywords,
+                canUsePersonalization(calcRequest, keywords, userDetails),
+                useCandidates -> bankMaxInterestThreshold(calcRequest, keywords, useCandidates)
+        );
+    }
 
+    // 단건 상세와 같은 값을 요청한 순서대로 돌려준다. 없는 상품이나 다른 상품의 옵션은 뺀다.
+    public List<ProductDetailResponseDto> getProductDetails(
+            ProductDetailsRequestDto request,
+            AuthUserDetails userDetails
+    ) {
+        SearchRequestDto calcRequest = calcRequest(request.options(), request.detailedOptions(), request.category());
+        ResolvedKeywords keywords = resolveKeywordService.resolveKeywords(calcRequest);
+        boolean personalizable = canUsePersonalization(calcRequest, keywords, userDetails);
+
+        Map<Long, Product> products = productRepository.findAllByIdWithProperties(
+                        request.items().stream().map(ProductDetailsRequestDto.Item::productId).distinct().toList()
+                ).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        // 컷은 요청 조건에만 달려 있으므로 한 요청에서 한 번씩만 구한다.
+        Map<Boolean, Double> thresholds = new HashMap<>();
+
+        return request.items().stream()
+                .filter(item -> products.containsKey(item.productId())
+                        && hasProperty(products.get(item.productId()), item.productPropertyId()))
+                .map(item -> detailOf(
+                        products.get(item.productId()),
+                        item.productPropertyId(),
+                        calcRequest,
+                        keywords,
+                        personalizable,
+                        useCandidates -> thresholds.computeIfAbsent(useCandidates,
+                                key -> bankMaxInterestThreshold(calcRequest, keywords, key))
+                ))
+                .toList();
+    }
+
+    private SearchRequestDto calcRequest(
+            List<OptionRequestDto> options,
+            DetailedOptionsDto detailedOptions,
+            ProductCategoryEnum category
+    ) {
+        return new SearchRequestDto(options != null ? options : List.of(), detailedOptions, category);
+    }
+
+    private boolean canUsePersonalization(
+            SearchRequestDto calcRequest,
+            ResolvedKeywords keywords,
+            AuthUserDetails userDetails
+    ) {
+        return searchRequestPolicy.canUsePersonalization(
+                calcRequest, keywords, userDetails, calcRequest.category(keywords));
+    }
+
+    private boolean hasProperty(Product product, Long productPropertyId) {
+        return productPropertyId == null
+                || product.getProperties().stream()
+                .anyMatch(property -> productPropertyId.equals(property.getId()));
+    }
+
+    // productPropertyId는 null이거나 product의 옵션이어야 한다.
+    private ProductDetailResponseDto detailOf(
+            Product product,
+            Long productPropertyId,
+            SearchRequestDto calcRequest,
+            ResolvedKeywords keywords,
+            boolean personalizable,
+            Function<Boolean, Double> bankMaxInterestThreshold
+    ) {
         boolean subscription = product.getType() == ProductType.SUBSCRIPTION;
         boolean government = ONTONG.equals(product.getSource().getCode()) && !subscription;
-        boolean requestedProperty = req.productPropertyId() != null;
-        boolean metricsLocked = !requestedProperty
-                || !searchRequestPolicy.canUsePersonalization(
-                        calcRequest, keywords, userDetails, calcRequest.category(keywords));
+        boolean requestedProperty = productPropertyId != null;
         List<ProductProperty> joinableProperties = product.getProperties().stream()
                 .filter(ProductProperty::isJoinable)
                 .toList();
@@ -83,21 +160,13 @@ public class ProductDetailService {
         ProductProperty selected = selectProperty(
                 product,
                 detailCandidates,
-                req.productPropertyId()
+                productPropertyId
         );
-        List<ProductProperty> detailProperties = req.productPropertyId() != null
+        List<ProductProperty> detailProperties = requestedProperty
                 && selected != null
                 && !selected.isJoinable()
                 ? List.of(selected)
                 : detailCandidates;
-
-        Double bankMaxInterestThreshold = product.isBank()
-                ? bankMaxInterestThreshold(
-                        calcRequest,
-                        keywords,
-                        requestedProperty && !options.isEmpty()
-                )
-                : null;
 
         return buildProductDetail(
                 product,
@@ -108,8 +177,10 @@ public class ProductDetailService {
                 government,
                 subscription,
                 requestedProperty,
-                metricsLocked,
-                bankMaxInterestThreshold
+                !requestedProperty || !personalizable,
+                product.isBank()
+                        ? bankMaxInterestThreshold.apply(requestedProperty && !calcRequest.options().isEmpty())
+                        : null
         );
     }
 
