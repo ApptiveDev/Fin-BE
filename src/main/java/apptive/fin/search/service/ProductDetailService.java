@@ -71,7 +71,8 @@ public class ProductDetailService {
         boolean government = ONTONG.equals(product.getSource().getCode()) && !subscription;
         boolean requestedProperty = req.productPropertyId() != null;
         boolean metricsLocked = !requestedProperty
-                || !searchRequestPolicy.canUsePersonalization(calcRequest, keywords, userDetails);
+                || !searchRequestPolicy.canUsePersonalization(
+                        calcRequest, keywords, userDetails, calcRequest.category(keywords));
         List<ProductProperty> joinableProperties = product.getProperties().stream()
                 .filter(ProductProperty::isJoinable)
                 .toList();

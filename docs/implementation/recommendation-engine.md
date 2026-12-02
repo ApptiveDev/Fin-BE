@@ -50,7 +50,7 @@
 
 ### 탭 B 활성화 (`canUsePersonalization`)
 
-아래를 **모두** 만족해야 탭 B와 개인화 수치가 열린다. 상품 상세와 찜 목록도 같은 함수를 쓴다.
+목돈만들기는 아래를 **모두** 만족해야 탭 B와 개인화 수치가 열린다. 상품 상세와 찜 목록도 같은 정책을 쓴다.
 
 1. 로그인 사용자이고 역할이 `RECOMMENDATION` 또는 `ADMIN` (필수 약관 동의 완료)
 2. 1단계 필수값 충족
@@ -58,6 +58,8 @@
 4. `neverUsedBanks`, `maturedSavingBanks`가 둘 다 `null`이 아님
 
 4번에서 빈 목록은 "해당 은행 없음"으로 답한 것으로 보고 통과시킨다. `null`만 미입력이다(#33). 빈 목록이면 첫거래·재예치 우대는 붙지 않는다.
+
+단기예치는 월 저축 가능액, 소득, 가구 정보 없이 로그인·약관 동의, 예치액, 은행 거래 조건, 거래 이력, 생년월일로 판정한다(`canUseShortTermPersonalization`). 상품 상세는 요청의 대분류로 둘 중 하나를 고른다. 찜 목록은 아직 목돈만들기 기준만 쓴다.
 
 ## 2. 자격 필터 (`EligibilityFilterService`)
 
@@ -194,7 +196,7 @@ FIXED_AMOUNT : gov_monthly_fixed_contribution × 기여 기간(월)
 
 같은 상품의 수치가 화면마다 달라지지 않게 하는 것이 이 패키지의 주요 제약이다.
 
-- 리스트, 상세, 찜 목록이 모두 `SearchRequestPolicy.canUsePersonalization`으로 개인화 여부를 판정한다.
+- 리스트, 상세, 찜 목록이 모두 `SearchRequestPolicy.canUsePersonalization`으로 개인화 여부를 판정한다. 리스트와 상세는 대분류별 기준을 쓴다.
 - 키워드는 리스트, 상세, 찜 목록 모두 `ResolveKeywordService.resolveKeywords(SearchRequestDto)`로 정한다. 대분류와 맞지 않는 저축기간을 지우므로, 상세 요청에도 검색 때의 `category`가 필요하다(이슈 #58).
 - `#최고이율` 임계값은 리스트와 상세(추천 맥락이 있을 때), 찜 목록 모두 `EligibilityFilterService.filterLongTermCandidates`(기간이 없으면 목돈 기간 옵션만)의 은행 옵션으로 `BankMaxInterestPolicy.calculateThresholdOf`가 계산한다. 찜한 상품만으로 계산하면 값이 달라진다(이슈 #33, #58).
 - 상세와 카드는 리스트가 고른 `productPropertyId`를 받아 같은 헬퍼로 계산한다.
