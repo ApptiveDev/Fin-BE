@@ -13,7 +13,7 @@
 | 자격 필터 | `EligibilityFilterService` | DB 쿼리로 1차 필터 후, 옵션(`ProductProperty`) 단위로 다시 검사 |
 | 적합도 (탭 A) | `MatchScoreService` | 정부·은행 배점표로 100점 만점 점수, 빠진 항목 비례 재배분 |
 | 금리 (탭 B) | `RateCalculatorService` | 정부 기여금 환산 수익률, 은행 달성 가능 금리 |
-| 조립 | `SearchService`, `ProductCardSummaryService` | 상품별 최고 옵션 선택, 정렬, 카드 요약 |
+| 조립 | `SearchService` | 상품별 최고 옵션 선택, 정렬 |
 
 데이터 단위에 주의한다. **상품(`Product`)** 하나에 **옵션(`ProductProperty`)** 이 여러 개 있다. 은행 상품은 저축 기간·금리 유형별로, 정부 상품은 기간·유형별로 옵션이 나뉜다. 자격 판정과 점수 계산은 옵션 단위로 하고, 리스트에는 상품마다 가장 좋은 옵션 하나만 남긴다.
 
@@ -174,10 +174,7 @@ FIXED_AMOUNT : gov_monthly_fixed_contribution × 기여 기간(월)
 | `governmentRanked`, `bankRanked` | 탭 A 정렬 결과 (항목별 점수 포함) |
 | `governmentRateRanked`, `bankRateRanked` | 탭 B 정렬 결과 |
 | `subscriptionProducts` | 청약 상품 |
-| `productCardSummaries` | 위 리스트에 나온 옵션별 카드 요약 (뱃지 키워드, 납입·예치 한도, 적합도, 기본·최고 금리, 달성 가능 금리, 예상 만기 기여금 등). 같은 상품이라도 탭 A와 탭 B가 다른 옵션을 고르면 두 건이 된다 |
 | `eligibleProductCount` | 필터 통과 상품 수 |
-
-카드 요약은 리스트에서 계산한 값을 `productPropertyId`로 재사용하므로 리스트 수치와 카드 수치가 같다.
 
 ## 6. 동적 폼 (`POST /search/dynamic-form`)
 
@@ -197,6 +194,6 @@ FIXED_AMOUNT : gov_monthly_fixed_contribution × 기여 기간(월)
 - 리스트, 상세, 찜 목록이 모두 `SearchRequestPolicy.canUsePersonalization`으로 개인화 여부를 판정한다.
 - 키워드는 리스트, 상세, 찜 목록 모두 `ResolveKeywordService.resolveKeywords(SearchRequestDto)`로 정한다. 대분류와 맞지 않는 저축기간을 지우므로, 상세 요청에도 검색 때의 `category`가 필요하다(이슈 #58).
 - `#최고이율` 임계값은 리스트와 상세(추천 맥락이 있을 때), 찜 목록 모두 `EligibilityFilterService.filterLongTermCandidates`(기간이 없으면 목돈 기간 옵션만)의 은행 옵션으로 `BankMaxInterestPolicy.calculateThresholdOf`가 계산한다. 찜한 상품만으로 계산하면 값이 달라진다(이슈 #33, #58).
-- 상세와 카드는 리스트가 고른 `productPropertyId`를 받아 같은 헬퍼로 계산한다.
+- 상세는 리스트가 고른 `productPropertyId`를 받아 같은 헬퍼로 계산한다.
 
 관련 테스트: `MatchScoreServiceTest`, `RateCalculatorServiceTest`, `EligibilityFilterServiceIntegrationTest`, `EligibilityBoundaryIntegrationTest`, `PrdGoldenScenarioTest`(기획 예시 시나리오), `GovernmentSeedYieldIntegrationTest`(시드 정부 상품 수익률), `MyFinFitScoreParityIntegrationTest`(찜·리스트 점수 일치), `CategoryParityIntegrationTest`(대분류를 명시한 검색에서 리스트·상세·찜 점수 일치).

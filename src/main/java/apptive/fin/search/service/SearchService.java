@@ -33,7 +33,6 @@ public class SearchService {
     private final RateCalculatorService rateCalculatorService;
     private final ResolveKeywordService resolveKeywordService;
     private final ProductRepository productRepository;
-    private final ProductCardSummaryService productCardSummaryService;
     private final SearchRequestPolicy searchRequestPolicy;
     private final ParkingProductService parkingProductService;
 
@@ -122,14 +121,10 @@ public class SearchService {
                 .tabDEnabled(true)  // 파킹통장 탭 (최고금리순, 비로그인 허용)
                 .build();
 
-        // 카드 요약 (단기예치용)
-        List<ProductCardSummaryDto> productCardSummaries = List.of(); // TODO: 단기예치용 카드 요약 구현
-
         return ShortTermResultDto.builder()
                 .tabs(tabs)
                 .parkingProducts(parkingProducts)
                 .depositSavingsProducts(depositSavingsProducts)
-                .productCardSummaries(productCardSummaries)
                 .eligibleProductCount(
                         filteredByTerm.stream()
                                 .map(o -> o.product().getId())
@@ -327,18 +322,6 @@ public class SearchService {
                 bankList, request, resolvedKeywords, bankMaxInterestThreshold
         );
 
-        List<ProductCardSummaryDto> productCardSummaries = productCardSummaryService.build(
-                eligible,
-                govRanked,
-                bankRanked,
-                governmentRateRanked,
-                bankRateRanked,
-                request,
-                resolvedKeywords,
-                tabBEnabled,
-                bankMaxInterestThreshold
-        );
-
         return ProductSearchResultDto.builder()
                 .tabs(tabs)
                 .governmentRanked(govRanked)
@@ -346,7 +329,6 @@ public class SearchService {
                 .governmentRateRanked(governmentRateRanked)
                 .bankRateRanked(bankRateRanked)
                 .subscriptionProducts(subscriptions)
-                .productCardSummaries(productCardSummaries)
                 .eligibleProductCount(
                         Stream.concat(govList.stream(), bankList.stream())
                                 .map(o -> o.product().getId())

@@ -14,7 +14,6 @@ public record ShortTermResultDto(
         TabAvailabilityDto tabs,
         List<ParkingProductDto> parkingProducts,
         List<ProductRateDto> depositSavingsProducts,
-        List<ProductCardSummaryDto> productCardSummaries,
         Long eligibleProductCount
 ) {
 }
