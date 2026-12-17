@@ -20,6 +20,10 @@ repositories {
     mavenCentral()
 }
 
+// Tomcat 2026-12 보안 수정(CVE-2026-133325 외)을 받기 위해 버전을 고정한다.
+// Spring Boot가 11.0.30 이상을 기본으로 가져오면 이 줄을 지운다.
+ext['tomcat.version'] = '11.0.30'
+
 jacoco {
     toolVersion = '0.8.13'
 }
