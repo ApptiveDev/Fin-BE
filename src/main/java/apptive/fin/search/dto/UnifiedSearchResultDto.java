@@ -31,7 +31,6 @@ public record UnifiedSearchResultDto(
         List<ProductRateDto> depositSavingsProducts, // 탭C 예적금 (실수령액순)
 
         // === 공통 ===
-        List<ProductCardSummaryDto> productCardSummaries,
         Long eligibleProductCount,
 
         // 반대 대분류로 전환할 때 금액을 더 입력받아야 하는지 (현재 대분류의 금액은 검증에서 필수라 항상 false)
@@ -52,7 +51,6 @@ public record UnifiedSearchResultDto(
                 .governmentRateRanked(result.governmentRateRanked())
                 .bankRateRanked(result.bankRateRanked())
                 .subscriptionProducts(result.subscriptionProducts())
-                .productCardSummaries(result.productCardSummaries())
                 .eligibleProductCount(result.eligibleProductCount())
                 .needsDepositAmount(request.depositAmount() == null || request.depositAmount() <= 0)
                 .needsMonthlySavingsGoal(false)
@@ -68,7 +66,6 @@ public record UnifiedSearchResultDto(
                 .tabs(result.tabs())
                 .parkingProducts(result.parkingProducts())
                 .depositSavingsProducts(result.depositSavingsProducts())
-                .productCardSummaries(result.productCardSummaries())
                 .eligibleProductCount(result.eligibleProductCount())
                 .needsDepositAmount(false)
                 .needsMonthlySavingsGoal(request.monthlySavingsGoal() == null)

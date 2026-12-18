@@ -12,7 +12,6 @@ public record ProductSearchResultDto(
         List<ProductRateDto> governmentRateRanked,
         List<ProductRateDto> bankRateRanked,
         List<ProductRateDto> subscriptionProducts,
-        List<ProductCardSummaryDto> productCardSummaries,
         Long eligibleProductCount,
 
         // TOP3 균등 배점 (PRD: 3축 33/33/34)
