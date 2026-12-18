@@ -8,7 +8,9 @@ import apptive.fin.myfin.service.MyFinService;
 import apptive.fin.search.dto.DetailedOptionsDto;
 import apptive.fin.search.dto.OptionRequestDto;
 import apptive.fin.search.dto.ProductDetailRequestDto;
+import apptive.fin.search.dto.ProductDetailResponseDto;
 import apptive.fin.search.dto.ProductMatchDto;
+import apptive.fin.search.dto.ProductRateDto;
 import apptive.fin.search.dto.SearchRequestDto;
 import apptive.fin.search.enums.CategoryIdEnum;
 import apptive.fin.search.enums.ProductCategoryEnum;
@@ -50,6 +52,7 @@ class CategoryParityIntegrationTest extends IntegrationTestSupport {
     // migration의 category_option 삽입 순서로 결정되는 옵션 ID
     private static final Long MAX_INTEREST_BENEFIT_OPTION_ID = 25L; // BENEFIT_MAX_INTEREST
     private static final Long SALARY_TRANSFER_OPTION_ID = 32L;      // BANK_SALARY_TRANSFER
+    private static final Long TERM_1_MONTH_OPTION_ID = 37L;         // TERM_1_MONTH
     private static final Long TERM_3_MONTH_OPTION_ID = 38L;         // TERM_3_MONTH
 
     private static final List<OptionRequestDto> CATEGORY_ONLY = List.of(
@@ -132,6 +135,44 @@ class CategoryParityIntegrationTest extends IntegrationTestSupport {
         assertThat(favoriteFitScore(request, card)).isEqualTo((int) card.totalScore());
     }
 
+    @Test
+    void 단기예치_목록에_실수령액이_보이면_상세도_개인화지표를_잠그지_않는다() {
+        // 단기예치는 월 저축 가능액 없이 예치액만으로 개인화된다.
+        SearchRequestDto request = shortTermRequest();
+        ProductRateDto card = depositSavingsCard(request, user);
+        assertThat(card.netReturn()).as("전제: 목록은 실수령액을 보여준다").isNotNull();
+
+        ProductDetailResponseDto detail = detailOf(request, card, user);
+
+        assertThat(detail.metricsLocked()).isFalse();
+        assertThat(detail.bank().achievableRate()).isCloseTo(card.achievableRate(), offset(0.0001));
+    }
+
+    @Test
+    void 비로그인_단기예치는_목록처럼_상세도_개인화지표를_잠근다() {
+        SearchRequestDto request = shortTermRequest();
+        ProductRateDto card = depositSavingsCard(request, null);
+        assertThat(card.netReturn()).as("전제: 목록은 실수령액을 가린다").isNull();
+
+        ProductDetailResponseDto detail = detailOf(request, card, null);
+
+        assertThat(detail.metricsLocked()).isTrue();
+        assertThat(detail.bank().achievableRate()).isNull();
+    }
+
+    private ProductRateDto depositSavingsCard(SearchRequestDto request, AuthUserDetails viewer) {
+        return searchService.searchUnified(request, viewer).depositSavingsProducts().getFirst();
+    }
+
+    private ProductDetailResponseDto detailOf(SearchRequestDto request, ProductRateDto card, AuthUserDetails viewer) {
+        return productDetailService.getProductDetail(
+                card.productId(),
+                new ProductDetailRequestDto(
+                        card.productPropertyId(), request.options(), request.detailedOptions(), request.category()),
+                viewer
+        );
+    }
+
     private ProductMatchDto card(SearchRequestDto request, String productName) {
         ProductMatchDto card = searchService.searchUnified(request, user).bankRanked().stream()
                 .filter(match -> match.productName().equals(productName))
@@ -152,6 +193,24 @@ class CategoryParityIntegrationTest extends IntegrationTestSupport {
                 .findFirst()
                 .orElseThrow()
                 .fitScore();
+    }
+
+    private SearchRequestDto shortTermRequest() {
+        return new SearchRequestDto(
+                List.of(
+                        new OptionRequestDto(CategoryIdEnum.PERIOD.getId(), TERM_1_MONTH_OPTION_ID),
+                        new OptionRequestDto(CategoryIdEnum.BANK_COND.getId(), SALARY_TRANSFER_OPTION_ID)
+                ),
+                new DetailedOptionsDto(
+                        LocalDate.now().minusYears(25),
+                        50_000_000L, 3, 100,
+                        null, null, null, null,
+                        null,
+                        10_000_000L,
+                        List.of(), List.of(), List.of()
+                ),
+                ProductCategoryEnum.SHORT_TERM
+        );
     }
 
     private SearchRequestDto longTermRequest(List<OptionRequestDto> options) {

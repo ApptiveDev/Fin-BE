@@ -4,6 +4,7 @@ import apptive.fin.auth.security.AuthUserDetails;
 import apptive.fin.search.dto.DynamicFormResponseDto;
 import apptive.fin.search.dto.ProductDetailRequestDto;
 import apptive.fin.search.dto.ProductDetailResponseDto;
+import apptive.fin.search.dto.ProductDetailsRequestDto;
 import apptive.fin.search.dto.ProductNameSearchDto;
 import apptive.fin.search.dto.SearchRequestDto;
 import apptive.fin.search.dto.UnifiedSearchResultDto;
@@ -64,6 +65,14 @@ public class SearchController {
             @AuthenticationPrincipal AuthUserDetails userDetails
     ) {
         return ResponseEntity.ok(productDetailService.getProductDetail(productId, request, userDetails));
+    }
+
+    @PostMapping("/products/details")
+    public ResponseEntity<List<ProductDetailResponseDto>> productDetails(
+            @Valid @RequestBody ProductDetailsRequestDto request,
+            @AuthenticationPrincipal AuthUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(productDetailService.getProductDetails(request, userDetails));
     }
 
 }

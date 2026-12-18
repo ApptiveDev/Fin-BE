@@ -6,6 +6,15 @@
 
 공개 API다. 본문은 생략할 수 있고, 넣을 때는 `{ productPropertyId, options, detailedOptions, category }` 형태다(추천 요청과 같은 입력 + 리스트가 고른 옵션 ID). `category`는 검색 요청에 보낸 대분류이고, 없으면 저축기간으로 정한다.
 
+### 여러 건 조회 (`POST /search/products/details`)
+
+검색 결과 화면은 카드마다 상세가 필요해서, 상품마다 단건을 부르면 검색 한 번에 90번 안팎의 요청이 나간다. `{ items: [{ productId, productPropertyId }], options, detailedOptions, category }`를 한 번에 받아 단건과 같은 응답을 요청한 순서의 배열로 돌려준다.
+
+- 검색 조건은 모든 상품에 공통이고, 잠금과 수치 계산은 단건과 같은 코드를 쓴다.
+- `items`는 1개 이상 200개 이하다. 벗어나면 400이다.
+- 없는 상품이나 다른 상품의 옵션은 오류 없이 뺀다(단건은 404). 카드 하나 때문에 목록 전체를 실패시키지 않기 위해서다.
+- 상품은 `findAllByIdWithProperties`로 옵션까지 한 번에 읽는다. `#최고이율` 컷을 계산하는 `findEligibleProducts`는 조건에 맞는 옵션만 JOIN FETCH하므로, 같은 트랜잭션에서 옵션을 먼저 읽어 두지 않으면 상세에서 옵션이 빠진다.
+
 ### 옵션 선택
 
 - 가입 가능한 옵션이 하나라도 있으면 그 옵션들만 후보로 쓴다. 모두 마감이면(보관 상품) 전체 옵션을 후보로 쓴다.

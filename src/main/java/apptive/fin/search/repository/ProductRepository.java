@@ -23,6 +23,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             """)
     Optional<Product> findByProductCodeWithProperties(@Param("productCode") String productCode);
 
+    // 상세 여러 건 조회. 가입 조건과 무관하게 모든 옵션을 채운다.
+    // 같은 트랜잭션의 findEligibleProducts는 조건에 맞는 옵션만 JOIN FETCH하므로, 옵션을 먼저 다 읽어 둬야 빠지지 않는다.
+    @Query("""
+            SELECT DISTINCT p FROM Product p
+            JOIN FETCH p.source
+            LEFT JOIN FETCH p.properties pp
+            LEFT JOIN FETCH pp.provider
+            WHERE p.id IN :ids
+            ORDER BY pp.id
+            """)
+    List<Product> findAllByIdWithProperties(@Param("ids") List<Long> ids);
+
     // 조건 조회
     @Query("""
             SELECT DISTINCT p FROM Product p

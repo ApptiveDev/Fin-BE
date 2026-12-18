@@ -78,6 +78,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/search/products").permitAll()
                             .requestMatchers(HttpMethod.POST, "/search/products").permitAll()
                             .requestMatchers(HttpMethod.POST, "/search/products/*/detail").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/search/products/details").permitAll()
                             .requestMatchers(HttpMethod.GET, "/providers/banks").permitAll()
                             .requestMatchers(HttpMethod.GET, "/calendar/events", "/calendar/summary").permitAll()
                             .requestMatchers("/test/**").permitAll()
