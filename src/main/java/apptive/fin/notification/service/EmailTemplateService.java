@@ -48,6 +48,7 @@ public class EmailTemplateService {
         policy.put("institution", data.agency());
         policy.put("applyMethod", data.applyMethod());
         policy.put("externalUrl", data.ctaUrl());
+        policy.put("ctaLabel", data.ctaLabel() != null ? data.ctaLabel() : "상세 보기");
         context.put("policy", policy);
 
         // alert 객체

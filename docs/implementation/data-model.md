@@ -18,6 +18,8 @@
 | V8 | 파킹 카드용 `max_rate_applicable_min/max_amount`(최고금리 적용 잔액 범위, 하한 초과·상한 이하), `interest_payment_method`(이자지급방식 원문). 예치 한도 `min/max_deposit_amount`는 예금과 파킹이 같이 쓴다 |
 | V10 | B1 캘린더용 `youth_policy`(온통청년 청년정책), `youth_policy_round`(신청 회차), `policy_product_round`(정부상품 신청 회차). V9는 PR #41이 쓴다 |
 | V15 | 기준 데이터: 2027 중위소득 (V2의 2026년 값과 같은 반올림 규칙) |
+| V16, V17 | 이메일 알림 스키마(알림 설정·발송 일정·발송 이력·이메일 인증·수신거부·가입 상품), 인증 토큰 앞자리 컬럼 |
+| V18 | 가입 상품에 등록한 옵션(`product_property_id`)과 (사용자, 상품) 유니크 추가 |
 
 `spring.flyway.baseline-version: 2`, `baseline-on-migrate: true`로 Flyway 도입 이전에 만든 DB도 V3부터 이어서 적용할 수 있다.
 
@@ -102,6 +104,7 @@ erDiagram
 | `user_profiles` | 추천 입력 저장값(Y5-2). 생년월일, 연 소득, 가구원 수·소득 %, 근속, 첫 직장, 무주택·세대주, 월 납입 희망액, 거래 이력 은행 코드 목록, 1단계 선택 옵션 ID 목록(`selected_option_ids`). 목록 컬럼은 JSON 문자열(`LongListJsonConverter`, `StringListJsonConverter`). `main_banks`는 롤백용으로 남긴 미사용 컬럼 |
 | `user_term_agreements` | 약관 버전별 동의 여부·시각 |
 | `my_fin` | 찜. (사용자, 옵션) 유니크 |
+| `subscription_registration` | 내 가입 상품. (사용자, 상품) 유니크. `product_property_id`는 등록할 때 고른 옵션이고, 옵션이 지워지면 null. `deposit_amount`는 아직 쓰지 않는다 |
 
 ## 기준 데이터
 

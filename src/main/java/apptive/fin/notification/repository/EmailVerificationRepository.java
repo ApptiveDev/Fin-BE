@@ -23,5 +23,8 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
         return findValidByTokenPrefix(prefix, Instant.now());
     }
 
+    @Query("SELECT ev FROM EmailVerification ev JOIN FETCH ev.user WHERE ev.usedAt IS NOT NULL AND ev.tokenPrefix = :prefix")
+    List<EmailVerification> findUsedByTokenPrefix(@Param("prefix") String prefix);
+
     void deleteByUserId(Long userId);
 }

@@ -172,8 +172,8 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void 이미_사용된_토큰_인증시_예외발생() {
-        // given - findValidByTokenPrefix는 사용된 토큰을 반환하지 않음
+    void 이미_사용된_토큰이고_현재_이메일이_다르면_예외발생() {
+        // given - 유효한 토큰도, 현재 이메일에 해당하는 사용된 토큰도 없음
         String rawToken = "usedToken123456789";
 
         given(emailVerificationRepository.findValidByTokenPrefix(anyString())).willReturn(List.of());

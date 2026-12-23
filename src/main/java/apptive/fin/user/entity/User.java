@@ -8,6 +8,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.Objects;
+
 @Entity
 @Table(name = "users", uniqueConstraints = {
         @UniqueConstraint(name = "uq_users_provider_account", columnNames = {"provider", "provider_id"})
@@ -60,7 +62,11 @@ public class User extends BaseTimeEntity {
     public void updateName(String name) {
         this.name = name;
     }
+    // 인증은 주소에 대한 것이므로 주소가 바뀌면 다시 인증해야 한다
     public void updateEmail(String email) {
+        if (!Objects.equals(this.email, email)) {
+            this.emailVerified = false;
+        }
         this.email = email;
     }
 

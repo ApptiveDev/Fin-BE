@@ -12,6 +12,7 @@ import apptive.fin.notification.entity.EmailVerification;
 import apptive.fin.notification.entity.MailType;
 import apptive.fin.notification.repository.EmailSendLogRepository;
 import apptive.fin.notification.repository.EmailVerificationRepository;
+import apptive.fin.user.UserErrorCode;
 import apptive.fin.user.entity.User;
 import apptive.fin.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,8 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -45,6 +48,8 @@ public class EmailVerificationService {
     public void sendVerificationEmail(Long userId, String email) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(NotificationErrorCode.USER_NOT_FOUND));
+
+        validateNotUsedByOther(user, email);
 
         emailVerificationRepository.findLatestByUserIdAndEmail(userId, email)
                 .ifPresent(existing -> {
@@ -96,23 +101,40 @@ public class EmailVerificationService {
 
     @Transactional
     public void verifyEmail(String rawToken) {
-        EmailVerification verification = findValidVerification(rawToken);
+        String prefix = rawToken.substring(0, 8);
+        Optional<EmailVerification> valid =
+                findMatching(emailVerificationRepository.findValidByTokenPrefix(prefix), rawToken);
+        if (valid.isEmpty()) {
+            // 이미 인증한 링크를 다시 누른 경우도 인증 완료로 안내한다. 그 사이 이메일을 바꿨으면 해당하지 않는다.
+            findMatching(emailVerificationRepository.findUsedByTokenPrefix(prefix), rawToken)
+                    .filter(used -> used.getUser().isEmailVerified()
+                            && used.getEmail().equals(used.getUser().getEmail()))
+                    .orElseThrow(() -> new BusinessException(NotificationErrorCode.INVALID_TOKEN));
+            return;
+        }
 
-        verification.markAsUsed();
-
+        EmailVerification verification = valid.get();
         User user = verification.getUser();
-        user.verifyEmail();
+        // 인증 메일을 보낸 뒤 다른 계정이 같은 이메일을 등록했을 수 있다
+        validateNotUsedByOther(user, verification.getEmail());
+        verification.markAsUsed();
         user.updateEmail(verification.getEmail());
+        user.verifyEmail();
 
         log.info("Email verified for user {}: {}", user.getId(), verification.getEmail());
     }
 
-    private EmailVerification findValidVerification(String rawToken) {
-        String prefix = rawToken.substring(0, 8);
-        return emailVerificationRepository.findValidByTokenPrefix(prefix).stream()
+    private Optional<EmailVerification> findMatching(List<EmailVerification> candidates, String rawToken) {
+        return candidates.stream()
                 .filter(v -> passwordEncoder.matches(rawToken, v.getTokenHash()))
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(NotificationErrorCode.INVALID_TOKEN));
+                .findFirst();
+    }
+
+    // 수신거부가 이메일 주소 단위라 한 주소를 여러 계정이 쓰지 못하게 한다
+    private void validateNotUsedByOther(User user, String email) {
+        if (!email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
+            throw new BusinessException(UserErrorCode.EMAIL_ALREADY_EXISTS);
+        }
     }
 
     private String generateSecureToken() {

@@ -60,21 +60,25 @@
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;color:#8a8f99;" align="left">신청 기간</td>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;font-weight:600;color:#222222;" align="right">{{policy.applyPeriod}}</td>
             </tr>
+            {{#policy.institution}}
             <tr>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;color:#8a8f99;" align="left">운영 기관</td>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;font-weight:600;color:#222222;" align="right">{{policy.institution}}</td>
             </tr>
+            {{/policy.institution}}
+            {{#policy.applyMethod}}
             <tr>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;color:#8a8f99;" align="left">신청 방법</td>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;font-weight:600;color:#222222;" align="right">{{policy.applyMethod}}</td>
             </tr>
+            {{/policy.applyMethod}}
           </table>
         </td></tr>
       </table>
 
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
         <tr><td align="center" bgcolor="#03bfa5" style="background-color:#03bfa5;border-radius:10px;">
-          <a href="{{policy.externalUrl}}" target="_blank" style="display:block;padding:16px 0;font-size:16px;line-height:24px;font-weight:600;color:#ffffff;text-decoration:none;">온통청년 보기 &nbsp;↗</a>
+          <a href="{{policy.externalUrl}}" target="_blank" style="display:block;padding:16px 0;font-size:16px;line-height:24px;font-weight:600;color:#ffffff;text-decoration:none;">{{policy.ctaLabel}}</a>
         </td></tr>
       </table>
 

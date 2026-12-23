@@ -40,7 +40,8 @@ public class OAuth2UserService extends DefaultOAuth2UserService {
                             .build()
                 ));
 
-        if (emailVerified && !user.isEmailVerified()) {
+        // 유저가 알림 받을 이메일을 바꿨을 수 있으므로 제공자가 인증한 주소와 같을 때만 인증된 것으로 본다
+        if (emailVerified && email != null && email.equals(user.getEmail()) && !user.isEmailVerified()) {
             user.verifyEmail();
             userRepository.save(user);
         }

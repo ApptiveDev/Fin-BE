@@ -1,18 +1,29 @@
 package apptive.fin.notification.scheduler;
 
+import apptive.fin.calendar.entity.PolicyProductRound;
+import apptive.fin.calendar.repository.PolicyProductRoundRepository;
+import apptive.fin.notification.NotificationProperties;
 import apptive.fin.notification.dto.*;
 import apptive.fin.notification.entity.*;
 import apptive.fin.notification.repository.EmailSendLogRepository;
 import apptive.fin.notification.repository.NotificationScheduleRepository;
+import apptive.fin.notification.repository.SubscriptionRegistrationRepository;
 import apptive.fin.notification.service.EmailTemplateService;
 import apptive.fin.notification.service.UnsubscribeService;
 import apptive.fin.search.entity.Product;
-import apptive.fin.search.repository.ProductRepository;
+import apptive.fin.search.entity.ProductProperty;
 import apptive.fin.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 트랜잭션이 필요한 스케줄 처리 로직을 분리한 헬퍼 클래스.
@@ -23,11 +34,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationScheduleTxHelper {
 
+    private static final DateTimeFormatter DATE_LABEL = DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
+    private static final DateTimeFormatter LONG_DATE_LABEL = DateTimeFormatter.ofPattern("yyyy년 M월 d일(E)", Locale.KOREAN);
+    private static final DateTimeFormatter SHORT_DATE_LABEL = DateTimeFormatter.ofPattern("MM.dd");
+    private static final String MY_PAGE_PATH = "/mypage";
+
     private final NotificationScheduleRepository scheduleRepository;
     private final EmailSendLogRepository sendLogRepository;
     private final EmailTemplateService templateService;
     private final UnsubscribeService unsubscribeService;
-    private final ProductRepository productRepository;
+    private final PolicyProductRoundRepository roundRepository;
+    private final SubscriptionRegistrationRepository registrationRepository;
+    private final NotificationProperties properties;
 
     /**
      * [TX 1] 작업 선점 - SCHEDULED → SENDING 상태 변경
@@ -54,15 +72,15 @@ public class NotificationScheduleTxHelper {
             return EmailSendContext.skipped(scheduleId, skipReason);
         }
 
-        String unsubscribeUrl = unsubscribeService.generateUnsubscribeUrl(email);
-        Product product = productRepository.findById(setting.getTargetId()).orElse(null);
-        String productName = product != null ? product.getDisplayProductName() : "상품";
-        int dday = parseDday(schedule.getOffsetLabel());
-        String subject = buildSubject(setting.getNotificationType(), productName, dday);
-        String htmlBody = buildHtmlBody(setting, product, dday, unsubscribeUrl);
-        MailType mailType = toMailType(setting.getNotificationType());
+        EmailContent content = buildContent(schedule, unsubscribeService.generateUnsubscribeUrl(email));
+        if (content == null) {
+            log.warn("Schedule {} target {} {} not found, skipping notification",
+                    scheduleId, setting.getTargetType(), setting.getTargetId());
+            return EmailSendContext.skipped(scheduleId, SkipReason.TARGET_NOT_FOUND);
+        }
 
-        return EmailSendContext.ready(scheduleId, email, subject, htmlBody, mailType);
+        return EmailSendContext.ready(scheduleId, email, content.subject(), content.htmlBody(),
+                toMailType(setting.getNotificationType()));
     }
 
     /**
@@ -113,14 +131,6 @@ public class NotificationScheduleTxHelper {
         return null;
     }
 
-    private String buildSubject(NotificationType type, String productName, int dday) {
-        return switch (type) {
-            case DEADLINE -> templateService.buildDeadlineSubject(productName, dday);
-            case START -> templateService.buildStartSubject(productName, dday == 0);
-            case MATURITY -> templateService.buildMaturitySubject(productName, dday);
-        };
-    }
-
     private int parseDday(String offsetLabel) {
         if (offsetLabel == null || offsetLabel.isBlank()) {
             return 0;
@@ -133,42 +143,103 @@ public class NotificationScheduleTxHelper {
         }
     }
 
-    private String buildHtmlBody(NotificationSetting setting, Product product, int dday, String unsubscribeUrl) {
-        String productName = product != null ? product.getDisplayProductName() : "상품";
-        String detailUrl = "https://y-fin.com/products/" + setting.getTargetId();
-        String allSchedulesUrl = "https://y-fin.com/schedules";
-        String manageUrl = "https://y-fin.com/settings/notifications";
-        String bankName = product != null && product.getSource() != null
-                ? product.getSource().getName() : "";
+    // 대상이 지워졌거나 회차 날짜가 바뀌어 안내할 내용이 맞지 않으면 null
+    private EmailContent buildContent(NotificationSchedule schedule, String unsubscribeUrl) {
+        NotificationSetting setting = schedule.getSetting();
+        int dday = parseDday(schedule.getOffsetLabel());
+        LocalDate baseDate = schedule.getSendDate().plusDays(dday);
 
         return switch (setting.getNotificationType()) {
-            case DEADLINE -> templateService.buildDeadlineEmailV2(DeadlineEmailData.builder()
-                    .dday(dday)
-                    .urgent(dday <= 3)
-                    .title(productName)
-                    .agency(bankName)
-                    .ctaUrl(detailUrl)
-                    .allSchedulesUrl(allSchedulesUrl)
-                    .manageUrl(manageUrl)
-                    .unsubscribeUrl(unsubscribeUrl)
-                    .build());
-            case START -> templateService.buildStartEmailV2(StartEmailData.builder()
-                    .isToday(dday == 0)
-                    .title(productName)
-                    .agency(bankName)
-                    .ctaUrl(detailUrl)
-                    .allSchedulesUrl(allSchedulesUrl)
-                    .manageUrl(manageUrl)
-                    .unsubscribeUrl(unsubscribeUrl)
-                    .build());
-            case MATURITY -> templateService.buildMaturityEmailV2(MaturityEmailData.builder()
-                    .dday(dday)
-                    .productName(productName)
-                    .compareUrl("https://y-fin.com/compare")
-                    .manageUrl(manageUrl)
-                    .unsubscribeUrl(unsubscribeUrl)
-                    .build());
+            case DEADLINE -> roundRepository.findFirstByProductIdAndApplyEndDate(setting.getTargetId(), baseDate)
+                    .map(round -> deadlineContent(schedule, round, dday, unsubscribeUrl))
+                    .orElse(null);
+            case START -> roundRepository.findFirstByProductIdAndApplyStartDate(setting.getTargetId(), baseDate)
+                    .map(round -> startContent(round, dday, unsubscribeUrl))
+                    .orElse(null);
+            case MATURITY -> registrationRepository.findById(setting.getTargetId())
+                    .map(registration -> maturityContent(registration, dday, unsubscribeUrl))
+                    .orElse(null);
         };
+    }
+
+    private EmailContent deadlineContent(NotificationSchedule schedule, PolicyProductRound round, int dday,
+                                         String unsubscribeUrl) {
+        Product product = round.getProduct();
+        String productName = product.getDisplayProductName();
+        Optional<NotificationSchedule> next = schedule.getSetting().getSchedules().stream()
+                .filter(other -> other.getSendDate().isAfter(schedule.getSendDate()))
+                .min(Comparator.comparing(NotificationSchedule::getSendDate));
+
+        return new EmailContent(
+                templateService.buildDeadlineSubject(productName, dday),
+                templateService.buildDeadlineEmailV2(DeadlineEmailData.builder()
+                        .dday(dday)
+                        .urgent(dday <= 3)
+                        .title(productName)
+                        .startDateLabel(DATE_LABEL.format(round.getApplyStartDate()))
+                        .endDateLabel(DATE_LABEL.format(round.getApplyEndDate()))
+                        .agency(institutionOf(product))
+                        .applyMethod(product.getJoinMethod())
+                        .ctaUrl(productUrl(product))
+                        .allSchedulesUrl(frontendUrl(MY_PAGE_PATH))
+                        .manageUrl(frontendUrl(MY_PAGE_PATH))
+                        .unsubscribeUrl(unsubscribeUrl)
+                        .nextAlertDate(next.map(other -> SHORT_DATE_LABEL.format(other.getSendDate())).orElse(null))
+                        .nextAlertDday(next.map(other -> parseDday(other.getOffsetLabel())).orElse(null))
+                        .build()));
+    }
+
+    private EmailContent startContent(PolicyProductRound round, int dday, String unsubscribeUrl) {
+        Product product = round.getProduct();
+        String productName = product.getDisplayProductName();
+        return new EmailContent(
+                templateService.buildStartSubject(productName, dday == 0),
+                templateService.buildStartEmailV2(StartEmailData.builder()
+                        .isToday(dday == 0)
+                        .title(productName)
+                        .startDateLabel(DATE_LABEL.format(round.getApplyStartDate()))
+                        .endDateLabel(DATE_LABEL.format(round.getApplyEndDate()))
+                        .agency(institutionOf(product))
+                        .applyMethod(product.getJoinMethod())
+                        .ctaUrl(productUrl(product))
+                        .allSchedulesUrl(frontendUrl(MY_PAGE_PATH))
+                        .manageUrl(frontendUrl(MY_PAGE_PATH))
+                        .unsubscribeUrl(unsubscribeUrl)
+                        .build()));
+    }
+
+    private EmailContent maturityContent(SubscriptionRegistration registration, int dday, String unsubscribeUrl) {
+        String productName = registration.getProduct().getDisplayProductName();
+        return new EmailContent(
+                templateService.buildMaturitySubject(productName, dday),
+                templateService.buildMaturityEmailV2(MaturityEmailData.builder()
+                        .dday(dday)
+                        .productName(productName)
+                        .joinDate(LONG_DATE_LABEL.format(registration.getStartDate()))
+                        .termLabel(registration.getTermMonths() + "개월")
+                        .maturityDateLabel(LONG_DATE_LABEL.format(registration.getMaturityDate()))
+                        .compareUrl(frontendUrl("/recommend"))
+                        .manageUrl(frontendUrl(MY_PAGE_PATH))
+                        .unsubscribeUrl(unsubscribeUrl)
+                        .build()));
+    }
+
+    // 캘린더 카드와 같이 가입 가능한 첫 옵션의 제공기관을 쓴다
+    private String institutionOf(Product product) {
+        return product.getProperties().stream()
+                .filter(ProductProperty::isJoinable)
+                .map(ProductProperty::providerName)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String productUrl(Product product) {
+        return frontendUrl("/products/" + product.getId());
+    }
+
+    private String frontendUrl(String path) {
+        return properties.frontendBaseUrl() + path;
     }
 
     private MailType toMailType(NotificationType type) {
@@ -180,8 +251,10 @@ public class NotificationScheduleTxHelper {
     }
 
     enum SkipReason {
-        NO_EMAIL, NOT_VERIFIED, UNSUBSCRIBED
+        NO_EMAIL, NOT_VERIFIED, UNSUBSCRIBED, TARGET_NOT_FOUND
     }
+
+    private record EmailContent(String subject, String htmlBody) {}
 
     record EmailSendContext(
             Long scheduleId,

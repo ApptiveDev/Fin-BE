@@ -6,6 +6,7 @@ import apptive.fin.myfin.MyFinErrorCode;
 import apptive.fin.myfin.dto.MyfinResponseDto;
 import apptive.fin.myfin.entity.MyFin;
 import apptive.fin.myfin.repository.MyFinRepository;
+import apptive.fin.notification.repository.SubscriptionRegistrationRepository;
 import apptive.fin.search.dto.ApplyLink;
 import apptive.fin.search.dto.BankDetailDto;
 import apptive.fin.search.dto.EligibleProductOption;
@@ -34,7 +35,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +57,7 @@ public class MyFinService {
     private final ResolveKeywordService resolveKeywordService;
     private final EligibilityFilterService eligibilityFilterService;
     private final SearchRequestPolicy searchRequestPolicy;
+    private final SubscriptionRegistrationRepository registrationRepository;
 
     // 찜 목록 조회
     // 최신 배치 데이터 + 프로필 기준 재계산
@@ -77,8 +84,10 @@ public class MyFinService {
                 ? BankMaxInterestPolicy.calculateThresholdOf(eligibilityFilterService.filterLongTermCandidates(request, keywords))
                 : null;
 
+        Map<Long, MyfinResponseDto.JoinedInfo> joinedByProductId = joinedByProductId(userId);
+
         List<MyfinResponseDto.Item> items = favorites.stream()
-                .map(myFin -> toItemDto(myFin, request, keywords, bankMaxInterestThreshold, tabBEnabled))
+                .map(myFin -> toItemDto(myFin, request, keywords, bankMaxInterestThreshold, tabBEnabled, joinedByProductId))
                 .toList();
 
         // 정부(ONTONG)와 은행(FSS) 상품이 혼재되어 있는지 확인
@@ -141,7 +150,8 @@ public class MyFinService {
         return myfinRepository.countByUserId(userId);
     }
 
-    private MyfinResponseDto.Item toItemDto(MyFin myFin, SearchRequestDto request, ResolvedKeywords keywords, Double bankMaxInterestThreshold, boolean tabBEnabled) {
+    private MyfinResponseDto.Item toItemDto(MyFin myFin, SearchRequestDto request, ResolvedKeywords keywords, Double bankMaxInterestThreshold, boolean tabBEnabled,
+                                            Map<Long, MyfinResponseDto.JoinedInfo> joinedByProductId) {
         ProductProperty pp = myFin.getProductProperty();
         Product product = pp.getProduct();
         String sourceCode = product.getSource().getCode();
@@ -188,8 +198,21 @@ public class MyFinService {
                 applyStatus,
                 applyLink.applyUrl(),
                 applyLink.officialChannelUrl(),
-                applyLink.officialChannelName()
+                applyLink.officialChannelName(),
+                joinedByProductId.get(product.getId())
         );
+    }
+
+    private Map<Long, MyfinResponseDto.JoinedInfo> joinedByProductId(Long userId) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        return registrationRepository.findAllByUserIdWithProduct(userId).stream()
+                .collect(Collectors.toMap(
+                        registration -> registration.getProduct().getId(),
+                        registration -> new MyfinResponseDto.JoinedInfo(
+                                registration.getId(),
+                                registration.getMaturityDate(),
+                                ChronoUnit.DAYS.between(today, registration.getMaturityDate()),
+                                registration.getMaturityDate().isBefore(today))));
     }
 
     private Integer calculateFitScore(Product product, ProductProperty pp, SearchRequestDto request, ResolvedKeywords keywords, Double bankMaxInterestThreshold, boolean includeTransactionHistory) {

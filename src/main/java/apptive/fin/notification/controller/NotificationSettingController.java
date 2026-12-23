@@ -23,7 +23,7 @@ public class NotificationSettingController {
 
     private final NotificationSettingService notificationSettingService;
 
-    @Operation(summary = "알림 설정 등록", description = "새로운 알림 설정을 등록하고 스케줄을 생성합니다. 마감 7일·3일·1일 전에 알림이 발송되며, 이미 지난 시점은 건너뜁니다.")
+    @Operation(summary = "알림 설정 등록", description = "새로운 알림 설정을 등록하고 스케줄을 생성합니다. 마감 알림은 마감 7일·3일·1일 전, 시작 알림은 시작 전날과 당일, 만기 알림은 만기 30일·7일 전에 발송되며, 이미 지난 시점은 건너뜁니다. 시작 알림 시점이 모두 지났으면 마감 알림으로 설정되고, 응답의 notificationType이 DEADLINE입니다.")
     @PostMapping
     public ResponseEntity<NotificationSettingResponse> createSetting(
             @AuthenticationPrincipal AuthUserDetails userDetails,

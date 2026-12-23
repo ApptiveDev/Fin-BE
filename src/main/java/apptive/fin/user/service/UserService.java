@@ -26,7 +26,8 @@ public class UserService {
                 user.getId(),
                 user.getEmail(),
                 user.getName(),
-                user.getUserRole().toString()
+                user.getUserRole().toString(),
+                user.isEmailVerified()
         );
 
     }

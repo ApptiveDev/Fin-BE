@@ -20,6 +20,14 @@ public enum NotificationErrorCode implements ErrorCode {
     SETTING_ALREADY_EXISTS(HttpStatus.CONFLICT, "009", "이미 등록된 알림 설정입니다."),
     INVALID_DEADLINE_DATE(HttpStatus.BAD_REQUEST, "010", "마감일은 오늘 이후여야 합니다."),
     TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "011", "대상을 찾을 수 없습니다."),
+    NO_REMAINING_SEND_DATE(HttpStatus.BAD_REQUEST, "012", "남은 알림 발송 시점이 없어 설정할 수 없습니다."),
+    UNSUPPORTED_NOTIFICATION(HttpStatus.BAD_REQUEST, "013", "아직 지원하지 않는 알림입니다."),
+    JOINED_PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "014", "가입 상품을 찾을 수 없습니다."),
+    JOINED_PRODUCT_ALREADY_EXISTS(HttpStatus.CONFLICT, "015", "이미 등록한 가입 상품입니다."),
+    JOINED_PRODUCT_NOT_FAVORITE(HttpStatus.BAD_REQUEST, "016", "찜한 상품만 가입 상품으로 등록할 수 있습니다."),
+    INVALID_START_DATE(HttpStatus.BAD_REQUEST, "017", "가입일은 최근 5년 안의 날짜여야 하며 미래일 수 없습니다."),
+    INVALID_TERM_MONTHS(HttpStatus.BAD_REQUEST, "018", "저축 기간은 1, 3, 6, 12, 24, 36개월 중에서 선택해야 합니다."),
+    START_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "019", "시작 알림에는 신청 시작일이 필요합니다."),
     ;
 
     private final String codePrefix = "N";
