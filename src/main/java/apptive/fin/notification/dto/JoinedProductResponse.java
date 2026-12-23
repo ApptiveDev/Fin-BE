@@ -14,6 +14,7 @@ import java.time.temporal.ChronoUnit;
  * @param providerName      옵션이 지워지면 null
  * @param dday              만기까지 남은 일수. 만기일이 지나면 음수
  * @param matured           만기일이 지났는지(만기 당일은 false)
+ * @param depositAmount     예치 금액(적금은 월 납입액). 입력하지 않았으면 null
  * @param notification      만기 알림 설정. 유저가 지웠거나 등록할 때 남은 발송 시점이 없었으면 null
  */
 public record JoinedProductResponse(
@@ -27,6 +28,7 @@ public record JoinedProductResponse(
         LocalDate maturityDate,
         long dday,
         boolean matured,
+        Long depositAmount,
         NotificationSettingResponse notification
 ) {
     public static JoinedProductResponse of(SubscriptionRegistration registration, NotificationSetting setting,
@@ -43,6 +45,7 @@ public record JoinedProductResponse(
                 registration.getMaturityDate(),
                 ChronoUnit.DAYS.between(today, registration.getMaturityDate()),
                 registration.getMaturityDate().isBefore(today),
+                registration.getDepositAmount(),
                 setting != null ? NotificationSettingResponse.from(setting) : null
         );
     }

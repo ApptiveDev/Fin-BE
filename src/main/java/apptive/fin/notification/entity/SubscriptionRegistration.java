@@ -57,6 +57,13 @@ public class SubscriptionRegistration extends BaseTimeEntity {
         changePeriod(startDate, termMonths);
     }
 
+    /** 만기 수익률 계산에 쓰는 예치 금액(적금은 월 납입액). null이면 기존 값을 유지한다. */
+    public void changeDepositAmount(Long depositAmount) {
+        if (depositAmount != null) {
+            this.depositAmount = depositAmount;
+        }
+    }
+
     /** 만기 = 가입일 + 저축 기간. 같은 날짜가 없으면 그 달 말일이고, 휴일은 보정하지 않는다. */
     public void changePeriod(LocalDate startDate, int termMonths) {
         this.startDate = startDate;

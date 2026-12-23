@@ -58,6 +58,7 @@ public class JoinedProductService {
                 .startDate(request.startDate())
                 .termMonths(request.termMonths())
                 .build();
+        registration.changeDepositAmount(request.depositAmount());
         try {
             registrationRepository.saveAndFlush(registration);
         } catch (DataIntegrityViolationException e) {
@@ -77,6 +78,7 @@ public class JoinedProductService {
         SubscriptionRegistration registration = getOwned(userId, id);
         LocalDate previousMaturityDate = registration.getMaturityDate();
         registration.changePeriod(request.startDate(), request.termMonths());
+        registration.changeDepositAmount(request.depositAmount());
 
         NotificationSetting setting =
                 notificationSettingService.rescheduleMaturitySetting(registration, previousMaturityDate);

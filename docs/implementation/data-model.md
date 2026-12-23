@@ -105,7 +105,7 @@ erDiagram
 | `user_profiles` | 추천 입력 저장값(Y5-2). 생년월일, 연 소득, 가구원 수·소득 %, 근속, 첫 직장, 무주택·세대주, 월 납입 희망액, 거래 이력 은행 코드 목록, 1단계 선택 옵션 ID 목록(`selected_option_ids`). 목록 컬럼은 JSON 문자열(`LongListJsonConverter`, `StringListJsonConverter`). `main_banks`는 롤백용으로 남긴 미사용 컬럼 |
 | `user_term_agreements` | 약관 버전별 동의 여부·시각 |
 | `my_fin` | 찜. (사용자, 옵션) 유니크 |
-| `subscription_registration` | 내 가입 상품. (사용자, 상품) 유니크. `product_property_id`는 등록할 때 고른 옵션이고, 옵션이 지워지면 null. `deposit_amount`는 아직 쓰지 않는다 |
+| `subscription_registration` | 내 가입 상품. (사용자, 상품) 유니크. `product_property_id`는 등록할 때 고른 옵션이고, 옵션이 지워지면 null. `deposit_amount`는 유저가 입력한 예치 금액이고, 입력하지 않으면 null |
 
 ## 기준 데이터
 

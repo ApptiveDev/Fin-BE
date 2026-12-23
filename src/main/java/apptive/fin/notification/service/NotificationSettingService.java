@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class NotificationSettingService {
 
+    private static final int MAX_RECEIVING_SETTINGS = 30;
     private static final List<Integer> DEADLINE_OFFSETS = List.of(7, 3, 1);
     private static final List<Integer> START_OFFSETS = List.of(1, 0);
     private static final List<Integer> MATURITY_OFFSETS = List.of(30, 7);
@@ -53,8 +54,14 @@ public class NotificationSettingService {
         settingRepository.findByUserIdAndTargetIdAndTargetTypeAndNotificationType(
                 userId, request.targetId(), request.targetType(), request.notificationType()
         ).ifPresent(existing -> {
-            throw new BusinessException(NotificationErrorCode.SETTING_ALREADY_EXISTS);
+            if (existing.hasRemaining(today())) {
+                throw new BusinessException(NotificationErrorCode.SETTING_ALREADY_EXISTS);
+            }
+            // 지난 회차의 끝난 알림이 남아 있으면 다음 회차를 설정할 수 있게 지운다
+            settingRepository.delete(existing);
+            settingRepository.flush();
         });
+        validateLimit(userId);
 
         List<SendDate> sendDates = planSendDates(userId, request);
         if (sendDates.isEmpty()) {
@@ -120,7 +127,8 @@ public class NotificationSettingService {
 
     @Transactional(readOnly = true)
     public List<NotificationSettingResponse> getSettings(Long userId) {
-        return settingRepository.findByUserId(userId).stream()
+        return settingRepository.findByUserIdWithSchedules(userId).stream()
+                .filter(setting -> setting.hasRemaining(today()))
                 .map(NotificationSettingResponse::from)
                 .toList();
     }
@@ -162,6 +170,7 @@ public class NotificationSettingService {
         if (setting.isActive()) {
             setting.deactivate();
         } else {
+            validateLimit(userId);
             setting.activate();
         }
 
@@ -244,10 +253,24 @@ public class NotificationSettingService {
         return SendDatePlanner.plan(maturityDate, MATURITY_OFFSETS, now());
     }
 
+    // 가입 상품을 등록할 때 자동으로 만드는 만기 알림은 한도와 상관없이 설정한다
+    private void validateLimit(Long userId) {
+        long receiving = settingRepository.findByUserIdWithSchedules(userId).stream()
+                .filter(setting -> setting.isActive() && setting.hasRemaining(today()))
+                .count();
+        if (receiving >= MAX_RECEIVING_SETTINGS) {
+            throw new BusinessException(NotificationErrorCode.NOTIFICATION_LIMIT_EXCEEDED);
+        }
+    }
+
     private void validateDeadlineDate(LocalDate deadlineDate) {
         if (deadlineDate == null || !deadlineDate.isAfter(now().toLocalDate())) {
             throw new BusinessException(NotificationErrorCode.INVALID_DEADLINE_DATE);
         }
+    }
+
+    private static LocalDate today() {
+        return now().toLocalDate();
     }
 
     private static LocalDateTime now() {

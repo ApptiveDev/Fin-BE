@@ -9,11 +9,16 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 
 @Slf4j
 @Component
 public class ResendEmailAdapter implements EmailSendPort {
+
+    // 응답이 없으면 그날의 나머지 발송이 모두 멈추므로 끊는다
+    private static final Duration SEND_TIMEOUT = Duration.ofSeconds(10);
 
     private final WebClient webClient;
     private final String mailFrom;
@@ -30,18 +35,26 @@ public class ResendEmailAdapter implements EmailSendPort {
     @Override
     public EmailSendResult send(EmailSendRequest request) {
         try {
-            Map<String, Object> body = Map.of(
+            Map<String, Object> body = new HashMap<>(Map.of(
                     "from", mailFrom,
                     "to", request.to(),
                     "subject", request.subject(),
                     "html", request.htmlBody()
-            );
+            ));
+            if (request.unsubscribeUrl() != null) {
+                // RFC 8058 원클릭 수신거부
+                body.put("headers", Map.of(
+                        "List-Unsubscribe", "<" + request.unsubscribeUrl() + ">",
+                        "List-Unsubscribe-Post", "List-Unsubscribe=One-Click"
+                ));
+            }
 
             ResendResponse response = webClient.post()
                     .uri("/emails")
                     .bodyValue(body)
                     .retrieve()
                     .bodyToMono(ResendResponse.class)
+                    .timeout(SEND_TIMEOUT)
                     .block();
 
             if (response != null && response.id() != null) {

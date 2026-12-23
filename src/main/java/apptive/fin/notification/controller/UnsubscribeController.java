@@ -25,6 +25,16 @@ public class UnsubscribeController {
         return ResponseEntity.ok("수신거부가 완료되었습니다. 더 이상 알림 이메일을 받지 않습니다.");
     }
 
+    @Operation(summary = "원클릭 수신거부", description = "메일 앱의 수신거부 버튼이 호출합니다(RFC 8058).")
+    @PostMapping
+    public ResponseEntity<Void> unsubscribeOneClick(
+            @RequestParam String email,
+            @RequestParam String sig
+    ) {
+        unsubscribeService.unsubscribe(email, sig);
+        return ResponseEntity.ok().build();
+    }
+
     @Operation(summary = "수신거부 해제", description = "이메일 수신거부를 해제합니다.")
     @PostMapping("/cancel")
     public ResponseEntity<String> resubscribe(

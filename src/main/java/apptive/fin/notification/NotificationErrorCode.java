@@ -30,6 +30,8 @@ public enum NotificationErrorCode implements ErrorCode {
     START_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "019", "시작 알림에는 신청 시작일이 필요합니다."),
     VERIFICATION_LINK_EXPIRED(HttpStatus.BAD_REQUEST, "020", "인증 링크가 만료됐습니다. 인증 메일을 다시 받아 주세요."),
     VERIFICATION_CANCELED(HttpStatus.BAD_REQUEST, "021", "7일 동안 인증하지 않아 알림 신청이 취소됐습니다."),
+    NOTIFICATION_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "022", "알림은 최대 30개까지 설정할 수 있습니다."),
+    VERIFIED_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "023", "이메일을 먼저 인증해 주세요."),
     ;
 
     private final String codePrefix = "N";

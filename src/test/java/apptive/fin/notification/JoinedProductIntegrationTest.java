@@ -5,6 +5,7 @@ import apptive.fin.notification.adapter.EmailSendPort;
 import apptive.fin.notification.dto.EmailSendRequest;
 import apptive.fin.notification.dto.EmailSendResult;
 import apptive.fin.notification.scheduler.NotificationScheduler;
+import apptive.fin.notification.service.UnsubscribeService;
 import apptive.fin.support.IntegrationTestSupport;
 import apptive.fin.user.UserRole;
 import apptive.fin.user.entity.User;
@@ -24,6 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.net.URI;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -60,6 +62,7 @@ class JoinedProductIntegrationTest extends IntegrationTestSupport {
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private NotificationScheduler scheduler;
+    @Autowired private UnsubscribeService unsubscribeService;
     @MockitoBean private EmailSendPort emailSendPort;
 
     private MockMvc mockMvc;
@@ -85,6 +88,7 @@ class JoinedProductIntegrationTest extends IntegrationTestSupport {
     @AfterEach
     void tearDown() {
         jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?)", userId, otherUserId);
+        jdbcTemplate.update("DELETE FROM notification_global WHERE email LIKE 'joined-%'");
     }
 
     @Test
@@ -196,7 +200,7 @@ class JoinedProductIntegrationTest extends IntegrationTestSupport {
         sendToday("D-7");
 
         EmailSendRequest mail = sentMail();
-        assertThat(mail.subject()).isEqualTo("[Y-Fin.] 청년우대적금 만기가 일주일 남았어요");
+        assertThat(mail.subject()).isEqualTo("[Y-Fin] 청년우대적금 만기가 일주일 남았어요");
         assertThat(mail.toString())
                 .contains(maturity.getYear() + "년 " + maturity.getMonthValue() + "월 " + maturity.getDayOfMonth() + "일")
                 .contains("12개월", "/recommend", "/mypage");
@@ -250,8 +254,8 @@ class JoinedProductIntegrationTest extends IntegrationTestSupport {
         ArgumentCaptor<EmailSendRequest> mails = ArgumentCaptor.forClass(EmailSendRequest.class);
         verify(emailSendPort, times(2)).send(mails.capture());
         assertThat(mails.getAllValues()).extracting(EmailSendRequest::subject).containsExactly(
-                "[Y-Fin.] 내일 청년우대적금 신청이 시작돼요",
-                "[Y-Fin.] 청년우대적금 신청이 오늘 시작됐어요");
+                "[Y-Fin] 내일 청년우대적금 신청이 시작돼요",
+                "[Y-Fin] 청년우대적금 신청이 오늘 시작됐어요");
     }
 
     @Test
@@ -281,6 +285,108 @@ class JoinedProductIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void 같은_날_알림이_여러_건이면_한_통으로_묶어_보낸다() throws Exception {
+        LocalDate end = TODAY.plusDays(20);
+        saveRound(TODAY.minusDays(3), end);
+        createSetting(productId, "ROUND", "DEADLINE", end).andExpect(status().isCreated());
+        register(TODAY.minusMonths(1), 12);
+        jdbcTemplate.update("UPDATE policy_product_round SET apply_end_date = ? WHERE product_id = ?",
+                Date.valueOf(TODAY.plusDays(7)), productId);
+        jdbcTemplate.update("UPDATE subscription_registration SET maturity_date = ? WHERE user_id = ?",
+                Date.valueOf(TODAY.plusDays(7)), userId);
+
+        sendToday("D-7");
+
+        EmailSendRequest mail = sentMail();
+        assertThat(mail.subject()).isEqualTo("[Y-Fin] 오늘 확인할 일정 2건");
+        assertThat(mail.htmlBody()).containsSubsequence("마감 D-7", "만기 D-7", "선택지 비교")
+                .doesNotContain("온통청년", "외 0건");
+        assertThat(mail.unsubscribeUrl()).contains("/notifications/unsubscribe?email=");
+        assertThat(count("notification_schedule WHERE offset_label = 'D-7' AND status = 'SENT'")).isEqualTo(2);
+        assertThat(count("email_send_log WHERE user_id = " + userId
+                + " AND mail_type = 'DIGEST' AND digest_key IS NOT NULL")).isEqualTo(2);
+    }
+
+    @Test
+    void 끝난_알림은_목록에서_빠지고_다음_회차를_다시_설정할_수_있다() throws Exception {
+        LocalDate end = TODAY.plusDays(20);
+        saveRound(TODAY.minusDays(3), end);
+        createSetting(productId, "ROUND", "DEADLINE", end).andExpect(status().isCreated());
+        createSetting(productId, "ROUND", "DEADLINE", end).andExpect(jsonPath("$.code").value("N009"));
+        perform(get("/notifications/settings")).andExpect(jsonPath("$", hasSize(1)));
+
+        jdbcTemplate.update("UPDATE notification_schedule SET status = 'SENT'");
+
+        perform(get("/notifications/settings")).andExpect(jsonPath("$", empty()));
+        LocalDate nextEnd = TODAY.plusDays(60);
+        saveRound(TODAY.plusDays(40), nextEnd);
+        createSetting(productId, "ROUND", "DEADLINE", nextEnd).andExpect(status().isCreated());
+        assertThat(count("notification_setting WHERE user_id = " + userId)).isEqualTo(1);
+    }
+
+    @Test
+    void 받는_중인_알림은_30건까지만_설정할_수_있고_가입_상품_등록은_막지_않는다() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            Long settingId = jdbcTemplate.queryForObject("""
+                    INSERT INTO notification_setting (user_id, target_id, target_type, notification_type, status)
+                    VALUES (?, ?, 'ROUND', 'DEADLINE', 'ACTIVE') RETURNING id""", Long.class, userId, -1 - i);
+            jdbcTemplate.update("""
+                    INSERT INTO notification_schedule (setting_id, send_date, offset_label, status)
+                    VALUES (?, ?, 'D-1', 'SCHEDULED')""", settingId, Date.valueOf(TODAY.plusDays(5)));
+        }
+        LocalDate end = TODAY.plusDays(20);
+        saveRound(TODAY.minusDays(3), end);
+
+        createSetting(productId, "ROUND", "DEADLINE", end).andExpect(jsonPath("$.code").value("N022"));
+        register(TODAY, 12).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.notification.schedules", hasSize(2)));
+
+        // 하나를 꺼서 31건 → 30건이 돼도 아직 한도다. 끈 알림을 다시 켜는 것도 막는다.
+        Long id = jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM notification_setting WHERE user_id = ?", Long.class, userId);
+        perform(patch("/notifications/settings/" + id + "/toggle")).andExpect(status().isOk());
+        perform(patch("/notifications/settings/" + id + "/toggle")).andExpect(jsonPath("$.code").value("N022"));
+    }
+
+    @Test
+    void 전체_알림을_끄면_보내지_않고_설정은_남으며_다시_켤_수_있다() throws Exception {
+        register(TODAY.minusMonths(1), 12);
+        perform(get("/notifications/global")).andExpect(jsonPath("$.enabled").value(true));
+        setGlobal(false).andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.pausedReason").value("MYPAGE"));
+
+        sendToday("D-7");
+
+        verify(emailSendPort, never()).send(any());
+        perform(get("/joined-products")).andExpect(jsonPath("$[0].notification.status").value("ACTIVE"));
+        setGlobal(true).andExpect(jsonPath("$.enabled").value(true));
+
+        jdbcTemplate.update("UPDATE users SET email_verified = FALSE WHERE id = ?", userId);
+        setGlobal(false).andExpect(jsonPath("$.code").value("N023"));
+        mockMvc.perform(get("/notifications/global")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 메일_앱_원클릭_수신거부는_로그인_없이_전체_알림을_끈다() throws Exception {
+        URI url = URI.create(unsubscribeService.generateUnsubscribeUrl("joined-1@example.com"));
+
+        mockMvc.perform(post(url).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .content("List-Unsubscribe=One-Click")).andExpect(status().isOk());
+
+        perform(get("/notifications/global")).andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.pausedReason").value("UNSUBSCRIBE"));
+    }
+
+    @Test
+    void 예치_금액을_저장하고_수정할_때_보내지_않으면_유지한다() throws Exception {
+        String body = createBody(TODAY, 12).replace("}", ", \"depositAmount\": %s}");
+        postJoined(body.formatted("0")).andExpect(status().isBadRequest());
+        postJoined(body.formatted("300000")).andExpect(jsonPath("$.depositAmount").value(300000));
+
+        update(TODAY, 24).andExpect(jsonPath("$.depositAmount").value(300000));
+    }
+
+    @Test
     void 내_정보에_이메일_인증_여부가_있다() throws Exception {
         perform(get("/user/me")).andExpect(jsonPath("$.emailVerified").value(true));
     }
@@ -295,6 +401,15 @@ class JoinedProductIntegrationTest extends IntegrationTestSupport {
     private ResultActions register(LocalDate startDate, int termMonths) throws Exception {
         return perform(post("/joined-products").contentType(MediaType.APPLICATION_JSON)
                 .content(createBody(startDate, termMonths)));
+    }
+
+    private ResultActions postJoined(String body) throws Exception {
+        return perform(post("/joined-products").contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions setGlobal(boolean enabled) throws Exception {
+        return perform(put("/notifications/global").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\": " + enabled + "}"));
     }
 
     private String createBody(LocalDate startDate, int termMonths) {

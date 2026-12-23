@@ -14,7 +14,13 @@ import java.util.Optional;
 
 public interface NotificationSettingRepository extends JpaRepository<NotificationSetting, Long> {
 
-    List<NotificationSetting> findByUserId(Long userId);
+    @Query("""
+            SELECT DISTINCT s FROM NotificationSetting s
+            LEFT JOIN FETCH s.schedules
+            WHERE s.user.id = :userId
+            ORDER BY s.id
+            """)
+    List<NotificationSetting> findByUserIdWithSchedules(@Param("userId") Long userId);
 
     Optional<NotificationSetting> findByUserIdAndTargetIdAndTargetTypeAndNotificationType(
             Long userId, Long targetId, TargetType targetType, NotificationType notificationType);

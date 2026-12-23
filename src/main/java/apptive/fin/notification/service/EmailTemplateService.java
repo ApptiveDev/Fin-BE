@@ -21,7 +21,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EmailTemplateService {
 
-    private static final String MAIL_SUBJECT_PREFIX = "[Y-Fin.]";
+    private static final String MAIL_SUBJECT_PREFIX = "[Y-Fin]";
 
     private final NotificationProperties properties;
     private final Mustache.Compiler mustacheCompiler = Mustache.compiler();
@@ -109,15 +109,18 @@ public class EmailTemplateService {
         // schedules 리스트 변환
         var schedules = data.items().stream().map(item -> {
             Map<String, Object> schedule = new HashMap<>();
-            schedule.put("daysLeft", extractDaysLeft(item.badgeText()));
+            schedule.put("badgeText", item.badgeText());
             schedule.put("badgeBg", item.urgent() ? "#EF5B6E" : "#fcf4f5");
             schedule.put("badgeColor", item.urgent() ? "#ffffff" : "#ef5b6e");
             schedule.put("name", item.title());
             schedule.put("deadlineText", item.subText());
-            schedule.put("externalUrl", item.linkUrl());
+            schedule.put("linkUrl", item.linkUrl());
+            schedule.put("linkLabel", item.linkLabel());
             return schedule;
         }).toList();
         context.put("schedules", schedules);
+        context.put("hasMore", data.moreCount() > 0);
+        context.put("moreCount", data.moreCount());
 
         Map<String, Object> links = new HashMap<>();
         links.put("schedule", data.allUrl());
@@ -235,16 +238,6 @@ public class EmailTemplateService {
             }
         } catch (Exception e) {
             throw new RuntimeException("Failed to render template: " + templatePath, e);
-        }
-    }
-
-    private int extractDaysLeft(String badgeText) {
-        // "마감 D-7" 형태에서 숫자 추출
-        if (badgeText == null) return 0;
-        try {
-            return Integer.parseInt(badgeText.replaceAll("[^0-9]", ""));
-        } catch (NumberFormatException e) {
-            return 0;
         }
     }
 

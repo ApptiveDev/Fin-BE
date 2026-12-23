@@ -8,6 +8,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,6 +61,12 @@ public class NotificationSetting extends BaseTimeEntity {
 
     public void deactivate() {
         this.status = SettingStatus.INACTIVE;
+    }
+
+    /** 앞으로 보낼 알림이 남아 있는지. 없으면 끝난 알림이라 목록에서 빠지고 같은 대상으로 다시 설정할 수 있다. */
+    public boolean hasRemaining(LocalDate today) {
+        return schedules.stream().anyMatch(schedule -> !schedule.getSendDate().isBefore(today)
+                && (schedule.getStatus() == ScheduleStatus.SCHEDULED || schedule.getStatus() == ScheduleStatus.SENDING));
     }
 
     public boolean isActive() {

@@ -33,7 +33,7 @@ public class NotificationSettingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @Operation(summary = "알림 설정 목록 조회", description = "사용자의 모든 알림 설정을 조회합니다.")
+    @Operation(summary = "알림 설정 목록 조회", description = "사용자의 알림 설정을 조회합니다. 발송이 모두 끝난 알림은 빠집니다.")
     @GetMapping
     public ResponseEntity<List<NotificationSettingResponse>> getSettings(
             @AuthenticationPrincipal AuthUserDetails userDetails

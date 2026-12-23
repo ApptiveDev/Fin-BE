@@ -10,7 +10,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -28,13 +31,17 @@ public class NotificationScheduler {
         List<NotificationSchedule> schedules = scheduleRepository.findByDateAndStatus(today, ScheduleStatus.SCHEDULED);
         log.info("Found {} scheduled notifications", schedules.size());
 
-        for (NotificationSchedule schedule : schedules) {
+        Map<Long, List<Long>> scheduleIdsByUser = schedules.stream().collect(Collectors.groupingBy(
+                schedule -> schedule.getSetting().getUser().getId(),
+                LinkedHashMap::new,
+                Collectors.mapping(NotificationSchedule::getId, Collectors.toList())));
+        scheduleIdsByUser.forEach((userId, scheduleIds) -> {
             try {
-                scheduleProcessor.processSchedule(schedule.getId());
+                scheduleProcessor.processUserSchedules(scheduleIds);
             } catch (Exception e) {
-                log.error("Failed to process schedule {}", schedule.getId(), e);
+                log.error("Failed to process schedules {} of user {}", scheduleIds, userId, e);
             }
-        }
+        });
 
         log.info("Completed scheduled notification job");
     }

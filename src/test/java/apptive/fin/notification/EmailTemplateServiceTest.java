@@ -120,7 +120,7 @@ class EmailTemplateServiceTest {
                                     .linkUrl("https://y-fin.com/products/2")
                                     .build()
                     ))
-                    .moreCount(0)
+                    .moreCount(1)
                     .allUrl("https://y-fin.com/schedules")
                     .manageUrl("https://y-fin.com/settings/notifications")
                     .unsubscribeUrl("https://y-fin.com/unsubscribe?token=abc")
@@ -133,6 +133,7 @@ class EmailTemplateServiceTest {
             assertThat(html).contains("3건");
             assertThat(html).contains("부산 청년 신용회복 지원금");
             assertThat(html).contains("청년희망적금");
+            assertThat(html).contains("마감 D-1", "마감 D-7", "온통청년 보기", "상세 보기", "외 1건은");
             assertThat(html).contains("Y-Fin.에서 모두 보기");
         }
 
@@ -179,33 +180,33 @@ class EmailTemplateServiceTest {
         void 이메일_제목_생성() {
             // 마감 알림: D-7, D-3
             assertThat(emailTemplateService.buildDeadlineSubject("청년희망적금", 7))
-                    .isEqualTo("[Y-Fin.] 청년희망적금 신청 마감까지 7일 남았어요");
+                    .isEqualTo("[Y-Fin] 청년희망적금 신청 마감까지 7일 남았어요");
 
             // 마감 알림: D-1 (내일 마감)
             assertThat(emailTemplateService.buildDeadlineSubject("청년희망적금", 1))
-                    .isEqualTo("[Y-Fin.] 내일 청년희망적금 신청이 마감돼요");
+                    .isEqualTo("[Y-Fin] 내일 청년희망적금 신청이 마감돼요");
 
             // 시작 알림: 당일
             assertThat(emailTemplateService.buildStartSubject("청년도약계좌", true))
-                    .isEqualTo("[Y-Fin.] 청년도약계좌 신청이 오늘 시작됐어요");
+                    .isEqualTo("[Y-Fin] 청년도약계좌 신청이 오늘 시작됐어요");
 
             // 시작 알림: 전날
             assertThat(emailTemplateService.buildStartSubject("청년도약계좌", false))
-                    .isEqualTo("[Y-Fin.] 내일 청년도약계좌 신청이 시작돼요");
+                    .isEqualTo("[Y-Fin] 내일 청년도약계좌 신청이 시작돼요");
 
             assertThat(emailTemplateService.buildDigestSubject(3))
-                    .isEqualTo("[Y-Fin.] 오늘 확인할 일정 3건");
+                    .isEqualTo("[Y-Fin] 오늘 확인할 일정 3건");
 
             // 만기 알림: 30일
             assertThat(emailTemplateService.buildMaturitySubject("KB정기예금", 30))
-                    .isEqualTo("[Y-Fin.] KB정기예금 만기가 30일 남았어요");
+                    .isEqualTo("[Y-Fin] KB정기예금 만기가 30일 남았어요");
 
             // 만기 알림: 7일 (일주일)
             assertThat(emailTemplateService.buildMaturitySubject("KB정기예금", 7))
-                    .isEqualTo("[Y-Fin.] KB정기예금 만기가 일주일 남았어요");
+                    .isEqualTo("[Y-Fin] KB정기예금 만기가 일주일 남았어요");
 
             assertThat(emailTemplateService.buildVerificationSubject())
-                    .isEqualTo("[Y-Fin.] 알림 받을 이메일을 확인해 주세요");
+                    .isEqualTo("[Y-Fin] 알림 받을 이메일을 확인해 주세요");
         }
 
         @Test
