@@ -152,8 +152,10 @@ FIXED_AMOUNT : gov_monthly_fixed_contribution × 기여 기간(월)
 ### 은행 상품: 달성 가능 금리
 
 ```text
-달성 가능 금리 = base_rate + Σ(적용 가능한 우대금리 rate)
+달성 가능 금리 = min(base_rate + Σ(적용 가능한 우대금리 rate), max_rate)
 ```
+
+`max_rate`가 없으면 자르지 않는다. 택일 조건("신규고객/기존고객")과 합산 한도("최대 0.7%")는 우대금리 행에 담기지 않아 그대로 더하면 공시 최고금리를 넘는다.
 
 적용 가능한 우대 조건 집합:
 
