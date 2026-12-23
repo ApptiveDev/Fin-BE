@@ -149,7 +149,7 @@ class EmailVerificationServiceTest {
         given(verification.getUser()).willReturn(testUser);
         given(verification.getEmail()).willReturn("test@example.com");
 
-        given(emailVerificationRepository.findValidByTokenPrefix(anyString())).willReturn(List.of(verification));
+        given(emailVerificationRepository.findByTokenPrefix(anyString())).willReturn(List.of(verification));
         given(passwordEncoder.matches(rawToken, "hashedToken")).willReturn(true);
 
         // when
@@ -161,10 +161,15 @@ class EmailVerificationServiceTest {
 
     @Test
     void 만료된_토큰_인증시_예외발생() {
-        // given - findValidByTokenPrefix는 만료된 토큰을 반환하지 않음
+        // given
         String rawToken = "expiredToken12345678";
+        EmailVerification verification = mock(EmailVerification.class);
+        given(verification.getTokenHash()).willReturn("hashedToken");
+        given(verification.getUser()).willReturn(testUser);
+        given(verification.isExpired()).willReturn(true);
 
-        given(emailVerificationRepository.findValidByTokenPrefix(anyString())).willReturn(List.of());
+        given(emailVerificationRepository.findByTokenPrefix(anyString())).willReturn(List.of(verification));
+        given(passwordEncoder.matches(rawToken, "hashedToken")).willReturn(true);
 
         // when & then
         assertThatThrownBy(() -> emailVerificationService.verifyEmail(rawToken))
@@ -173,10 +178,15 @@ class EmailVerificationServiceTest {
 
     @Test
     void 이미_사용된_토큰이고_현재_이메일이_다르면_예외발생() {
-        // given - 유효한 토큰도, 현재 이메일에 해당하는 사용된 토큰도 없음
+        // given - 유저는 아직 test@example.com을 인증하지 않은 상태
         String rawToken = "usedToken123456789";
+        EmailVerification verification = mock(EmailVerification.class);
+        given(verification.getTokenHash()).willReturn("hashedToken");
+        given(verification.getUser()).willReturn(testUser);
+        given(verification.isUsed()).willReturn(true);
 
-        given(emailVerificationRepository.findValidByTokenPrefix(anyString())).willReturn(List.of());
+        given(emailVerificationRepository.findByTokenPrefix(anyString())).willReturn(List.of(verification));
+        given(passwordEncoder.matches(rawToken, "hashedToken")).willReturn(true);
 
         // when & then
         assertThatThrownBy(() -> emailVerificationService.verifyEmail(rawToken))
@@ -191,7 +201,7 @@ class EmailVerificationServiceTest {
 
         given(verification.getTokenHash()).willReturn("hashedToken");
 
-        given(emailVerificationRepository.findValidByTokenPrefix(anyString())).willReturn(List.of(verification));
+        given(emailVerificationRepository.findByTokenPrefix(anyString())).willReturn(List.of(verification));
         given(passwordEncoder.matches(rawToken, "hashedToken")).willReturn(false);
 
         // when & then
@@ -200,11 +210,18 @@ class EmailVerificationServiceTest {
     }
 
     @Test
+    void 너무_짧은_토큰도_잘못된_토큰으로_처리한다() {
+        assertThatThrownBy(() -> emailVerificationService.verifyEmail("short"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(NotificationErrorCode.INVALID_TOKEN));
+    }
+
+    @Test
     void 인증_토큰이_없을때_예외발생() {
         // given
         String rawToken = "nonExistentToken12";
 
-        given(emailVerificationRepository.findValidByTokenPrefix(anyString())).willReturn(List.of());
+        given(emailVerificationRepository.findByTokenPrefix(anyString())).willReturn(List.of());
 
         // when & then
         assertThatThrownBy(() -> emailVerificationService.verifyEmail(rawToken))

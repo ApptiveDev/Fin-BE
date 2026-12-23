@@ -98,6 +98,7 @@ public class NotificationScheduleTxHelper {
         }
 
         sendLogRepository.save(EmailSendLog.builder()
+                .user(schedule.getSetting().getUser())
                 .schedule(schedule)
                 .toEmail(context.email())
                 .mailType(context.mailType())

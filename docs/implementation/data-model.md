@@ -20,6 +20,7 @@
 | V15 | 기준 데이터: 2027 중위소득 (V2의 2026년 값과 같은 반올림 규칙) |
 | V16, V17 | 이메일 알림 스키마(알림 설정·발송 일정·발송 이력·이메일 인증·수신거부·가입 상품), 인증 토큰 앞자리 컬럼 |
 | V18 | 가입 상품에 등록한 옵션(`product_property_id`)과 (사용자, 상품) 유니크 추가 |
+| V19 | 소셜 계정 이메일(`users.account_email`), 탈퇴 시 함께 지우기 위한 `email_send_log.user_id` |
 
 `spring.flyway.baseline-version: 2`, `baseline-on-migrate: true`로 Flyway 도입 이전에 만든 DB도 V3부터 이어서 적용할 수 있다.
 

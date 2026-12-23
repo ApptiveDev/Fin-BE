@@ -28,6 +28,8 @@ public enum NotificationErrorCode implements ErrorCode {
     INVALID_START_DATE(HttpStatus.BAD_REQUEST, "017", "가입일은 최근 5년 안의 날짜여야 하며 미래일 수 없습니다."),
     INVALID_TERM_MONTHS(HttpStatus.BAD_REQUEST, "018", "저축 기간은 1, 3, 6, 12, 24, 36개월 중에서 선택해야 합니다."),
     START_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "019", "시작 알림에는 신청 시작일이 필요합니다."),
+    VERIFICATION_LINK_EXPIRED(HttpStatus.BAD_REQUEST, "020", "인증 링크가 만료됐습니다. 인증 메일을 다시 받아 주세요."),
+    VERIFICATION_CANCELED(HttpStatus.BAD_REQUEST, "021", "7일 동안 인증하지 않아 알림 신청이 취소됐습니다."),
     ;
 
     private final String codePrefix = "N";

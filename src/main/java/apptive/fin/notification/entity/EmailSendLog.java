@@ -1,5 +1,6 @@
 package apptive.fin.notification.entity;
 
+import apptive.fin.user.entity.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -17,6 +18,11 @@ public class EmailSendLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    // 탈퇴하면 이력도 지우기 위한 연결 (DB에서 ON DELETE CASCADE)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "schedule_id")
@@ -46,9 +52,10 @@ public class EmailSendLog {
     private Instant sentAt;
 
     @Builder
-    public EmailSendLog(NotificationSchedule schedule, String digestKey, String toEmail,
+    public EmailSendLog(User user, NotificationSchedule schedule, String digestKey, String toEmail,
                         MailType mailType, String resendMessageId, EmailSendStatus status,
                         String errorMessage) {
+        this.user = user;
         this.schedule = schedule;
         this.digestKey = digestKey;
         this.toEmail = toEmail;

@@ -28,6 +28,10 @@ public class User extends BaseTimeEntity {
     @Column(name = "email", length = 255)
     private String email;
 
+    // 소셜 계정이 인증해 준 이메일. 알림 받을 이메일(email)을 바꿔도 그대로 남는다.
+    @Column(name = "account_email", length = 255)
+    private String accountEmail;
+
     @Column(name = "provider", length = 50, nullable = false)
     private String provider;
 
@@ -68,6 +72,10 @@ public class User extends BaseTimeEntity {
             this.emailVerified = false;
         }
         this.email = email;
+    }
+
+    public void updateAccountEmail(String accountEmail) {
+        this.accountEmail = accountEmail;
     }
 
     public void verifyEmail() {
