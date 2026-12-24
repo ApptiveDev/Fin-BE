@@ -373,13 +373,17 @@ public class RateCalculatorService {
                 : 0.0;
     }
 
-    // 달성 가능한 최대 금리 반환
+    // 달성 가능한 최대 금리 반환.
+    // 택일 조건이나 합산 한도는 우대금리 행에 담기지 않아 합계가 공시 최고금리를 넘을 수 있으므로 최고금리로 자른다.
     private double achievableBankRate(ProductProperty property, SearchRequestDto request, ResolvedKeywords keywords) {
         if (property == null) {
             return 0.0;
         }
 
-        return baseRate(property) + preferentialRateSum(property, request, keywords);
+        double rate = baseRate(property) + preferentialRateSum(property, request, keywords);
+        return property.getMaxRate() != null
+                ? Math.min(rate, property.getMaxRate().doubleValue())
+                : rate;
     }
 
     // 우대금리의 총합
