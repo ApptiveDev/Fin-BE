@@ -38,13 +38,6 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
 
-        if(request.email() != null && !request.email().equals(user.getEmail())){
-            if(userRepository.existsByEmail(request.email())){
-                throw new BusinessException(UserErrorCode.EMAIL_ALREADY_EXISTS);
-            }
-            user.updateEmail(request.email());
-        }
-
         if(request.name() != null){
             user.updateName(request.name());
         }
