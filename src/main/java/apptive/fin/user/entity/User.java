@@ -8,6 +8,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.Objects;
+
 @Entity
 @Table(name = "users", uniqueConstraints = {
         @UniqueConstraint(name = "uq_users_provider_account", columnNames = {"provider", "provider_id"})
@@ -25,6 +27,10 @@ public class User extends BaseTimeEntity {
 
     @Column(name = "email", length = 255)
     private String email;
+
+    // 소셜 계정이 인증해 준 이메일. 알림 받을 이메일(email)을 바꿔도 그대로 남는다.
+    @Column(name = "account_email", length = 255)
+    private String accountEmail;
 
     @Column(name = "provider", length = 50, nullable = false)
     private String provider;
@@ -60,8 +66,16 @@ public class User extends BaseTimeEntity {
     public void updateName(String name) {
         this.name = name;
     }
+    // 인증은 주소에 대한 것이므로 주소가 바뀌면 다시 인증해야 한다
     public void updateEmail(String email) {
+        if (!Objects.equals(this.email, email)) {
+            this.emailVerified = false;
+        }
         this.email = email;
+    }
+
+    public void updateAccountEmail(String accountEmail) {
+        this.accountEmail = accountEmail;
     }
 
     public void verifyEmail() {

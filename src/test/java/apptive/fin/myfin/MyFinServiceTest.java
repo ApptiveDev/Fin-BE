@@ -5,6 +5,7 @@ import apptive.fin.myfin.dto.MyfinResponseDto;
 import apptive.fin.myfin.entity.MyFin;
 import apptive.fin.myfin.repository.MyFinRepository;
 import apptive.fin.myfin.service.MyFinService;
+import apptive.fin.notification.repository.SubscriptionRegistrationRepository;
 import apptive.fin.search.entity.Product;
 import apptive.fin.search.entity.ProductPreferentialRate;
 import apptive.fin.search.entity.ProductProperty;
@@ -64,6 +65,8 @@ class MyFinServiceTest {
     private EligibilityFilterService eligibilityFilterService;
     @Mock
     private SearchRequestPolicy searchRequestPolicy;
+    @Mock
+    private SubscriptionRegistrationRepository registrationRepository;
 
     @InjectMocks
     private MyFinService myFinService;
@@ -296,7 +299,8 @@ class MyFinServiceTest {
                 new RateCalculatorService(),
                 resolveKeywordService,
                 eligibilityFilterService,
-                searchRequestPolicy
+                searchRequestPolicy,
+                registrationRepository
         );
         MyFin favorite = mock(MyFin.class);
         Product product = mock(Product.class);
@@ -332,7 +336,8 @@ class MyFinServiceTest {
                 new RateCalculatorService(),
                 resolveKeywordService,
                 eligibilityFilterService,
-                searchRequestPolicy
+                searchRequestPolicy,
+                registrationRepository
         );
         MyFin favorite = mock(MyFin.class);
         Product product = bankProductWithFirstTransactionRate();
@@ -398,7 +403,8 @@ class MyFinServiceTest {
                 new RateCalculatorService(),
                 resolveKeywordService,
                 eligibilityFilterService,
-                searchRequestPolicy
+                searchRequestPolicy,
+                registrationRepository
         );
 
         MyFin favorite = mock(MyFin.class);

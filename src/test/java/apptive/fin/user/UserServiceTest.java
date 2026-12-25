@@ -67,49 +67,22 @@ class UserServiceTest {
     }
 
     @Test
-    void 유저정보수정_성공() {
-
-        UserUpdateRequestDto request =
-                new UserUpdateRequestDto("new@email.com", "newName");
-
-        when(userRepository.findById(1L))
-                .thenReturn(Optional.of(user));
-
-        when(userRepository.existsByEmail("new@email.com"))
-                .thenReturn(false);
-
-        userService.updateUser(1L, request);
-
-        verify(user).updateEmail("new@email.com");
-        verify(user).updateName("newName");
-    }
-
-    @Test
-    void 이메일중복_예외() {
-
-        UserUpdateRequestDto request =
-                new UserUpdateRequestDto("duplicate@email.com", null);
-
-        when(userRepository.findById(1L))
-                .thenReturn(Optional.of(user));
-
-        when(userRepository.existsByEmail("duplicate@email.com"))
-                .thenReturn(true);
-
-        assertThrows(BusinessException.class, () -> {
-            userService.updateUser(1L, request);
-        });
-    }
-
-    @Test
-    void 본인_이메일을_그대로_보내면_중복이_아니다() {
-        UserUpdateRequestDto request = new UserUpdateRequestDto("test@email.com", "newName");
+    void 유저정보수정은_이름만_바꾼다() {
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(userRepository.existsByEmail("test@email.com")).thenReturn(true);
 
-        assertDoesNotThrow(() -> userService.updateUser(1L, request));
+        userService.updateUser(1L, new UserUpdateRequestDto("newName"));
 
         verify(user).updateName("newName");
+        verify(user, never()).updateEmail(any());
+    }
+
+    @Test
+    void 이름을_보내지_않으면_바꾸지_않는다() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        userService.updateUser(1L, new UserUpdateRequestDto(null));
+
+        verify(user, never()).updateName(any());
     }
 
     @Test

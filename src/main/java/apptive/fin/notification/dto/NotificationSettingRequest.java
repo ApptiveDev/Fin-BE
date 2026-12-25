@@ -10,5 +10,6 @@ public record NotificationSettingRequest(
         @NotNull Long targetId,
         @NotNull TargetType targetType,
         @NotNull NotificationType notificationType,
-        LocalDate deadlineDate  // DEADLINE 타입일 때 필수
+        LocalDate deadlineDate,  // DEADLINE 타입일 때 필수
+        LocalDate startDate      // START 타입일 때 필수 (신청 시작일)
 ) {}

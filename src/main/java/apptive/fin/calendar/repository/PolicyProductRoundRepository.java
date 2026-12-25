@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 // 가입 가능한 옵션이 없는 상품(수집에서 사라져 비활성화된 상품)의 회차는 보여주지 않는다.
 // 캘린더 카드에 옵션의 제공기관을 쓰므로 옵션과 제공기관을 함께 읽는다. 따로 두면 제공기관마다 쿼리가 하나씩 나간다.
@@ -32,4 +33,10 @@ public interface PolicyProductRoundRepository extends JpaRepository<PolicyProduc
               and r.applyStartDate <= :day and r.applyEndDate >= :day
             """)
     List<PolicyProductRound> findRoundsOpenOn(@Param("day") LocalDate day);
+
+    boolean existsByProductIdAndApplyEndDate(Long productId, LocalDate applyEndDate);
+
+    Optional<PolicyProductRound> findFirstByProductIdAndApplyEndDate(Long productId, LocalDate applyEndDate);
+
+    Optional<PolicyProductRound> findFirstByProductIdAndApplyStartDate(Long productId, LocalDate applyStartDate);
 }

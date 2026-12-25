@@ -98,6 +98,7 @@
 
 - 적합도의 거래 이력 반영 여부는 추천과 같은 `canUsePersonalization`으로 정한다. 지표(기여금 환산 수익률, 달성 가능 금리)는 이 판정과 관계없이 요청 입력으로 계산한다
 - `#최고이율` 임계값은 찜한 상품만이 아니라 사용자의 가입 가능 은행 옵션 전체로 계산한다. 그래야 추천 리스트와 찜 카드의 적합도가 같다(이슈 #33, `MyFinFitScoreParityIntegrationTest`)
+- 가입 상품으로 등록한 상품이면 `joinedProduct`(만기일, D-day)가 있다
 - 정부·은행 상품이 섞여 있으면 `showComparisonNotice = true` (카드 상단 "직접 비교할 수 없어요" 안내용)
 
 ## 추천 입력 프로필 (`/user/me/profile`)

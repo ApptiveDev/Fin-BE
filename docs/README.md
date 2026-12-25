@@ -26,7 +26,7 @@ Y-Fin. 기획(노션)과 이 저장소의 백엔드 구현을 정리한 문서�
 | [y5-mypage](planning/y5-mypage.md) | 찜해둔 Fin., 개인정보 | 구현 |
 | [a1-a3-product-expansion](planning/a1-a3-product-expansion.md) | 정보입력 확장, 파킹통장, 단기 예적금 | 구현 중 (PR #36, #37) |
 | [b1-government-calendar](planning/b1-government-calendar.md) | 정부상품 캘린더 | 구현 중 (1·2계층 조회 API) |
-| [b2-notification](planning/b2-notification.md) | 마감·시작·만기 알림, 내 가입 상품 | 기획 |
+| [b2-notification](planning/b2-notification.md) | 마감·시작·만기 알림, 내 가입 상품 | 구현 중 (1계층 시작·마감 알림, 만기 알림, 가입 상품 API) |
 
 ## 구현 (`implementation/`)
 

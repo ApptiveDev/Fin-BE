@@ -83,6 +83,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/calendar/events", "/calendar/summary").permitAll()
                             .requestMatchers("/test/**").permitAll()
                             .requestMatchers(HttpMethod.GET, "/notifications/email/verify").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/notifications/email/resend-verification").permitAll()
                             .requestMatchers("/notifications/unsubscribe/**").permitAll()
                             .anyRequest().authenticated();
                 })

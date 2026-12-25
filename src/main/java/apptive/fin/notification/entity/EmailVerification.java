@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Duration;
 import java.time.Instant;
 
 @Entity
@@ -14,6 +15,9 @@ import java.time.Instant;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EmailVerification {
+
+    /** 이 기간 동안 인증하지 않으면 알림 설정을 취소한다. */
+    public static final Duration CANCEL_AFTER = Duration.ofDays(7);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -60,6 +64,10 @@ public class EmailVerification {
 
     public boolean isExpired() {
         return Instant.now().isAfter(expiresAt);
+    }
+
+    public boolean isCanceled() {
+        return !isUsed() && Instant.now().isAfter(createdAt.plus(CANCEL_AFTER));
     }
 
     public boolean isUsed() {

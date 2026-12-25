@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
-<title>{{#isToday}}[Y-Fin.] {{policy.name}} 신청이 오늘 시작됐어요{{/isToday}}{{^isToday}}[Y-Fin.] 내일 {{policy.name}} 신청이 시작돼요{{/isToday}}</title>
+<title>{{#isToday}}[Y-Fin] {{policy.name}} 신청이 오늘 시작됐어요{{/isToday}}{{^isToday}}[Y-Fin] 내일 {{policy.name}} 신청이 시작돼요{{/isToday}}</title>
 <!--[if !mso]><!-->
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css" rel="stylesheet">
 <style>body,table,td,a,p,h1,div{font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',Arial,sans-serif !important;}</style>
@@ -60,14 +60,18 @@
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;color:#8a8f99;" align="left">신청 기간</td>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;font-weight:600;color:#222222;" align="right">{{policy.applyPeriod}}</td>
             </tr>
+            {{#policy.institution}}
             <tr>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;color:#8a8f99;" align="left">운영 기관</td>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;font-weight:600;color:#222222;" align="right">{{policy.institution}}</td>
             </tr>
+            {{/policy.institution}}
+            {{#policy.applyMethod}}
             <tr>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;color:#8a8f99;" align="left">신청 방법</td>
               <td style="border-top:1px solid #f0f1f3;padding:12px 0;font-size:12px;line-height:16px;font-weight:600;color:#222222;" align="right">{{policy.applyMethod}}</td>
             </tr>
+            {{/policy.applyMethod}}
           </table>
         </td></tr>
       </table>
@@ -87,7 +91,7 @@
     </td></tr>
 
     <tr><td style="padding:24px 28px 0;font-size:12px;line-height:18px;color:#8a8f99;">
-      <p style="margin:0 0 10px;">일정은 발송일 06:00 온통청년 공고 기준이며 기관 사정에 따라 바뀔 수 있어요.</p>
+      <p style="margin:0 0 10px;">일정은 발송일 기준이며 기관 사정에 따라 바뀔 수 있어요.</p>
       <p style="margin:0 0 10px;">Y-Fin.은 해당 상품의 판매·중개 주체가 아니며, 신청은 기관 공식 페이지에서 진행됩니다.</p>
       <p style="margin:0 0 10px;">이 메일은 회원님이 직접 신청한 일정 안내입니다.</p>
       <p style="margin:0 0 10px;">알림을 하나씩 끄거나 다시 켜는 건 Y-Fin 내 알림에서 할 수 있어요.</p>

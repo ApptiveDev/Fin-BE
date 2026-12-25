@@ -3,6 +3,7 @@ package apptive.fin.myfin.dto;
 import apptive.fin.search.enums.ProductApplyStatus;
 
 import java.util.List;
+import java.time.LocalDate;
 
 public record MyfinResponseDto() {
 
@@ -34,7 +35,17 @@ public record MyfinResponseDto() {
             // 상품 자체 신청 URL. 없으면 null이고 아래 officialChannel*로 대체 안내. (applyUrl과 상호배타)
             String applyUrl,
             String officialChannelUrl,
-            String officialChannelName
+            String officialChannelName,
+            // 가입 상품으로 등록했으면 그 정보, 아니면 null. 상품 단위라 같은 상품의 다른 옵션 카드에도 같은 값이 들어간다.
+            JoinedInfo joinedProduct
+    ) {}
+
+    // 찜 카드의 "가입함 · 만기 D-n"
+    public record JoinedInfo(
+            Long id,
+            LocalDate maturityDate,
+            long dday,
+            boolean matured
     ) {}
 
     public record Metrics(
