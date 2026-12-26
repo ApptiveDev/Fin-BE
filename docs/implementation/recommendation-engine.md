@@ -125,7 +125,9 @@
 
 ### 탭 A 정렬
 
-옵션별 점수를 계산한 뒤 `collapseToBestPerProduct`로 상품마다 총점이 가장 높은 옵션만 남기고(동점이면 먼저 계산된 것) 내림차순 정렬한다. 정부(`governmentRanked`)와 은행(`bankRanked`)은 따로 반환한다.
+옵션별 점수를 계산한 뒤 `collapseToBestPerProduct`로 상품마다 대표 옵션 하나만 남기고 대표 옵션의 총점 내림차순으로 정렬한다. 대표는 고른 저축 기간(`save_trm`)과 같은 옵션을 먼저 고르고, 그 안에서 총점 → tieBreaker(정부 기여금 총액, 은행 세후 실수령액) → 상품명 순이다. 정부(`governmentRanked`)와 은행(`bankRanked`)은 따로 반환한다.
+
+FE는 탭 A 대표 옵션으로 상세를 조회한다. 고른 기간 옵션을 먼저 고르지 않으면 `#최고이율`처럼 다른 기간 옵션의 점수가 높을 때 탭 B 카드와 상세의 기간이 어긋난다. 대신 고른 기간 옵션의 점수가 낮은 상품은 순위가 내려갈 수 있다(예: 2년 + `#최고이율`에서 2년 최고금리가 컷 아래인 상품).
 
 ## 4. 탭 B: 금리 (`RateCalculatorService`)
 
@@ -168,7 +170,13 @@ FIXED_AMOUNT : gov_monthly_fixed_contribution × 기여 기간(월)
 
 ### 탭 B 정렬
 
-상품마다 달성 가능 금리가 가장 높은 옵션만 남겨 내림차순 정렬한다. 정부(`governmentRateRanked`)와 은행(`bankRateRanked`)은 따로 반환하고, 청약(`ProductType.SUBSCRIPTION`)은 정렬 없이 `subscriptionProducts`로 뺀다("청약: 금리 비교 대상 아님").
+기간이 길수록 실수령액과 기여금이 커지므로 고른 저축 기간을 기준으로 삼는다(Y3-2-007).
+
+- 은행(`bankRateRanked`): 고른 기간과 `save_trm`이 같은 옵션만 남기고, 상품마다 세후 실수령액이 가장 큰 옵션을 골라 세후 실수령액 → 달성 가능 금리 → 상품명 순으로 정렬한다. 탭 A 목록과 `#최고이율` 임계값이 바뀌지 않도록 은행 후보 목록 자체는 거르지 않는다.
+- 정부(`governmentRateRanked`): 거르지 않는다(1년 옵션은 1개, 6개월은 없음). 대표 옵션은 고른 기간 옵션 → 환산 수익률이 높은 옵션 순으로 고르고, 고른 기간 일치 → 기여금 총액 → 환산 수익률 → 상품명 순으로 정렬한다. FE는 응답의 `selectedSaveTrm`과 상세의 `saveTrm`으로 두 묶음을 나눈다.
+- 청약(`ProductType.SUBSCRIPTION`)은 정렬 없이 `subscriptionProducts`로 뺀다("청약: 금리 비교 대상 아님").
+
+고른 기간 옵션이 없는 정부 상품은 탭 A(총점 → 기여금 총액)와 탭 B(환산 수익률)의 대표 옵션이 다를 수 있다. seed 기준으로 6개월을 고르면 부산청년 기쁨두배통장(2년, 3년)이 그렇다.
 
 ## 5. 응답 (`ProductSearchResultDto`)
 
@@ -178,7 +186,8 @@ FIXED_AMOUNT : gov_monthly_fixed_contribution × 기여 기간(월)
 | `governmentRanked`, `bankRanked` | 탭 A 정렬 결과 (항목별 점수 포함) |
 | `governmentRateRanked`, `bankRateRanked` | 탭 B 정렬 결과 |
 | `subscriptionProducts` | 청약 상품 |
-| `eligibleProductCount` | 필터 통과 상품 수 |
+| `eligibleProductCount` | 필터 통과 상품 수. 탭 B 기간 필터와 무관하게 탭 A 기준 |
+| `selectedSaveTrm` | 고른 저축 기간(개월). 고르지 않았으면 null |
 
 ## 6. 동적 폼 (`POST /search/dynamic-form`)
 

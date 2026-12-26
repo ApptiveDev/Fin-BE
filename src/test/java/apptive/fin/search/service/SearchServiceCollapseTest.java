@@ -4,6 +4,7 @@ import apptive.fin.search.dto.ProductMatchDto;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,7 +26,7 @@ class SearchServiceCollapseTest {
         List<ProductMatchDto> result = SearchService.collapseToBestPerProduct(List.of(
                 match(1L, 10L, 60.0),
                 match(1L, 11L, 80.0)
-        ).stream());
+        ).stream(), Set.of());
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).productPropertyId()).isEqualTo(11L);
@@ -38,7 +39,7 @@ class SearchServiceCollapseTest {
         List<ProductMatchDto> result = SearchService.collapseToBestPerProduct(List.of(
                 match(1L, 10L, 70.0),
                 match(1L, 11L, 70.0)
-        ).stream());
+        ).stream(), Set.of());
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).productPropertyId()).isEqualTo(10L);
@@ -51,7 +52,7 @@ class SearchServiceCollapseTest {
                 match(1L, 11L, 90.0), // 상품 1L 최고점 90
                 match(2L, 20L, 75.0), // 상품 2L 최고점 75
                 match(2L, 21L, 50.0)
-        ).stream());
+        ).stream(), Set.of());
 
         assertThat(result).hasSize(2);
         // 총점 내림차순: 상품1L(90) → 상품2L(75)
@@ -62,7 +63,29 @@ class SearchServiceCollapseTest {
     }
 
     @Test
+    void 선택_기간_옵션이_있으면_총점이_낮아도_그_옵션이_대표가_된다() {
+        // 상품 1L: 12개월 옵션 10L(총점 60, 선택 기간), 36개월 옵션 11L(총점 80)
+        List<ProductMatchDto> result = SearchService.collapseToBestPerProduct(List.of(
+                match(1L, 11L, 80.0),
+                match(1L, 10L, 60.0)
+        ).stream(), Set.of(10L));
+
+        assertThat(result).extracting(ProductMatchDto::productPropertyId).containsExactly(10L);
+    }
+
+    @Test
+    void 상품간_정렬은_선택_기간과_무관하게_대표_옵션의_총점_내림차순이다() {
+        // 상품 2L만 선택 기간 옵션이 있어도 총점이 낮으면 아래에 둔다
+        List<ProductMatchDto> result = SearchService.collapseToBestPerProduct(List.of(
+                match(1L, 10L, 90.0),
+                match(2L, 20L, 50.0)
+        ).stream(), Set.of(20L));
+
+        assertThat(result).extracting(ProductMatchDto::productId).containsExactly(1L, 2L);
+    }
+
+    @Test
     void 빈_스트림이면_빈_리스트를_반환한다() {
-        assertThat(SearchService.collapseToBestPerProduct(List.<ProductMatchDto>of().stream())).isEmpty();
+        assertThat(SearchService.collapseToBestPerProduct(List.<ProductMatchDto>of().stream(), Set.of())).isEmpty();
     }
 }
