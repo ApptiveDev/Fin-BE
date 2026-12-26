@@ -240,9 +240,11 @@ public class ProductDetailService {
                 .sourceCode(product.getSource().getCode())
                 .productName(product.getDisplayProductName())
                 .providerName(providerName(selected))
+                // 태그는 카드에 표시된 옵션 기준이다. 다른 기간 옵션의 #최고이율·기간 태그가 붙지 않게 한다(Y3-2-007).
+                // 옵션을 지정하지 않은 조회만 전체 옵션을 합친다. 금리표와 saveTrms는 전체 옵션을 유지한다.
                 .keywords(productDisplayKeywordService.resolve(
                         product,
-                        detailProperties,
+                        requestedProperty && selected != null ? List.of(selected) : detailProperties,
                         bankMaxInterestThreshold
                 ))
                 .content(product.getContent())

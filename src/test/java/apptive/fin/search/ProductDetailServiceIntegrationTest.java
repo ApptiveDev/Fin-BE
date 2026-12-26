@@ -766,6 +766,73 @@ class ProductDetailServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void 옵션을_지정한_상세의_태그는_그_옵션_기준이다() {
+        // 1년(최고금리 4.5)과 3년(9.9) 옵션. 가입 가능 은행 옵션의 상위 30% 컷 = 9.9라 3년 옵션만 #최고이율이다.
+        // 카드에 표시된 1년 옵션으로 조회하면 3년 옵션의 #최고이율과 기간 태그가 붙지 않아야 한다(Y3-2-007).
+        Long productId = productId("SEARCH_YOUTH_SAVING");
+        Long oneYearPropertyId = propertyId("SEARCH_YOUTH_SAVING");
+        Long threeYearPropertyId = insertThreeYearOptionWithTermKeywords(productId, oneYearPropertyId);
+
+        ProductDetailResponseDto oneYear = productDetailService.getProductDetail(
+                productId, request(oneYearPropertyId, 100L), authenticatedUser());
+        ProductDetailResponseDto threeYear = productDetailService.getProductDetail(
+                productId, request(threeYearPropertyId, 100L), authenticatedUser());
+
+        assertThat(oneYear.keywords())
+                .contains(KeywordValueEnum.TERM_AROUND_1_YEAR)
+                .doesNotContain(KeywordValueEnum.BENEFIT_MAX_INTEREST, KeywordValueEnum.TERM_2_TO_3_YEARS);
+        assertThat(threeYear.keywords())
+                .contains(KeywordValueEnum.BENEFIT_MAX_INTEREST, KeywordValueEnum.TERM_2_TO_3_YEARS)
+                .doesNotContain(KeywordValueEnum.TERM_AROUND_1_YEAR);
+        // 금리표와 기간 목록은 지금처럼 전체 옵션을 보여준다.
+        assertThat(oneYear.saveTrms()).containsExactly(12, 36);
+        assertThat(oneYear.rateTable()).hasSize(2);
+    }
+
+    @Test
+    void 옵션을_지정하지_않은_상세의_태그는_전체_옵션을_합친다() {
+        Long productId = productId("SEARCH_YOUTH_SAVING");
+        insertThreeYearOptionWithTermKeywords(productId, propertyId("SEARCH_YOUTH_SAVING"));
+
+        ProductDetailResponseDto detail = productDetailService.getProductDetail(
+                productId, request(null, 100L), authenticatedUser());
+
+        assertThat(detail.keywords()).contains(
+                KeywordValueEnum.TERM_AROUND_1_YEAR,
+                KeywordValueEnum.TERM_2_TO_3_YEARS,
+                KeywordValueEnum.BENEFIT_MAX_INTEREST
+        );
+    }
+
+    // 기존 1년 옵션에 TERM_AROUND_1_YEAR를, 새 3년 고금리 옵션에 TERM_2_TO_3_YEARS를 붙인다. 3년 옵션 id를 돌려준다.
+    private Long insertThreeYearOptionWithTermKeywords(Long productId, Long oneYearPropertyId) {
+        jdbcTemplate.update("""
+                INSERT INTO product_properties
+                    (product_id, provider_id, base_rate, max_rate, min_monthly_limit, max_monthly_limit, save_trm, is_joinable)
+                VALUES (
+                    ?,
+                    (SELECT id FROM provider WHERE code = 'SEARCH_BANK_B'),
+                    9.00,
+                    9.90,
+                    10,
+                    50,
+                    36,
+                    true
+                )
+                """, productId);
+        Long threeYearPropertyId = jdbcTemplate.queryForObject(
+                "SELECT id FROM product_properties WHERE product_id = ? AND save_trm = 36",
+                Long.class,
+                productId
+        );
+        jdbcTemplate.update(
+                "INSERT INTO product_property_keyword (product_property_id, keyword_code) VALUES (?, 'TERM_AROUND_1_YEAR'), (?, 'TERM_2_TO_3_YEARS')",
+                oneYearPropertyId, threeYearPropertyId
+        );
+        return threeYearPropertyId;
+    }
+
+    @Test
     void 비활성_property를_직접_조회하면_선택한_과거옵션만_반환한다() {
         Long productId = productId("SEARCH_YOUTH_SAVING");
         jdbcTemplate.update("UPDATE provider SET apply_url = ? WHERE code = ?",
