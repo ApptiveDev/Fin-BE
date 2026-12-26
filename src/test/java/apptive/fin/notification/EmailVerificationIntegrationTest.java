@@ -26,6 +26,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +53,7 @@ class EmailVerificationIntegrationTest extends IntegrationTestSupport {
 
     private static final Pattern TOKEN = Pattern.compile("verify\\?token(?:=|&#x3D;)([\\w-]+)");
     private static final String NEW_EMAIL = "verify-new@example.com";
+    private static final String ACCOUNT_EMAIL = "verify-google@example.com";
 
     @Autowired private EmailVerificationService emailVerificationService;
     @Autowired private UserRepository userRepository;
@@ -111,6 +118,111 @@ class EmailVerificationIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void 주소를_바꿔도_1분_안에는_인증_메일을_다시_보낼_수_없다() {
+        emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL);
+
+        assertError(() -> emailVerificationService.sendVerificationEmail(userId, "verify-another@example.com"),
+                NotificationErrorCode.RESEND_COOLDOWN);
+        verify(emailSendPort, times(1)).send(any());
+    }
+
+    @Test
+    void 한_유저는_24시간_동안_인증_메일을_5통까지만_보낸다() {
+        for (int i = 0; i < 5; i++) {
+            emailVerificationService.sendVerificationEmail(userId, "verify-" + i + "@example.com");
+            passCooldown(userId);
+        }
+
+        assertError(() -> emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL),
+                NotificationErrorCode.VERIFICATION_SEND_LIMIT);
+        verify(emailSendPort, times(5)).send(any());
+
+        // 가장 오래된 발송이 24시간을 넘기면 다시 보낼 수 있다
+        jdbcTemplate.update("""
+                UPDATE email_send_log SET sent_at = now() - interval '25 hours'
+                WHERE id = (SELECT min(id) FROM email_send_log WHERE user_id = ?)""", userId);
+        emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL);
+        verify(emailSendPort, times(6)).send(any());
+    }
+
+    @Test
+    void 한_주소로는_계정과_상관없이_24시간_동안_인증_메일을_5통까지만_보낸다() {
+        for (int i = 0; i < 5; i++) {
+            Long other = saveUser("verify-other-" + i, null);
+            // 대소문자만 다른 주소는 같은 주소로 센다
+            emailVerificationService.sendVerificationEmail(other, i % 2 == 0 ? NEW_EMAIL : NEW_EMAIL.toUpperCase());
+        }
+
+        assertError(() -> emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL),
+                NotificationErrorCode.VERIFICATION_SEND_LIMIT);
+        verify(emailSendPort, times(5)).send(any());
+    }
+
+    @Test
+    void 인증_메일을_다시_보내면_이전_링크로는_더_보낼_수_없지만_인증은_된다() {
+        String oldToken = sendAndGetToken();
+        passCooldown(userId);
+        emailVerificationService.resendByToken(oldToken);
+        passCooldown(userId);
+
+        // 새 링크는 메일함으로만 가므로 유출된 링크 하나로는 한 번만 다시 보낼 수 있다
+        assertError(() -> emailVerificationService.resendByToken(oldToken), NotificationErrorCode.INVALID_TOKEN);
+        verify(emailSendPort, times(2)).send(any());
+
+        emailVerificationService.verifyEmail(oldToken);
+        assertVerified(NEW_EMAIL, true);
+    }
+
+    @Test
+    void 로그인_없는_재발송은_알림_이메일과_대기_중인_인증을_바꾸지_않는다() {
+        // 계정 이메일이 채워지기 전(V19 이전)에 받아 둔 계정 이메일 인증 링크
+        String accountToken = sendAndGetToken(ACCOUNT_EMAIL);
+        jdbcTemplate.update("""
+                UPDATE users SET email = 'verify-other@example.com', email_verified = TRUE, account_email = ?
+                WHERE id = ?""", ACCOUNT_EMAIL, userId);
+        passCooldown(userId);
+        emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL);
+        passCooldown(userId);
+
+        emailVerificationService.resendByToken(accountToken);
+
+        assertVerified("verify-other@example.com", true);
+        assertThat(pendingCount(NEW_EMAIL)).isEqualTo(1);
+    }
+
+    @Test
+    void 동시에_다른_주소로_요청해도_한_통만_보낸다() throws Exception {
+        CountDownLatch firstSending = new CountDownLatch(1);
+        CountDownLatch secondSending = new CountDownLatch(1);
+        AtomicInteger sends = new AtomicInteger();
+        given(emailSendPort.send(any())).willAnswer(invocation -> {
+            if (sends.incrementAndGet() == 1) {
+                firstSending.countDown();
+                // 두 번째 요청이 검사를 통과해 발송까지 오면 바로 풀린다. 막혀 있으면 2초 뒤 첫 요청을 마친다.
+                secondSending.await(2, TimeUnit.SECONDS);
+            } else {
+                secondSending.countDown();
+            }
+            return EmailSendResult.success("message-id");
+        });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = executor.submit(() -> emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL));
+            assertThat(firstSending.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<?> second = executor.submit(
+                    () -> emailVerificationService.sendVerificationEmail(userId, "verify-another@example.com"));
+
+            first.get(10, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS)).cause()
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(NotificationErrorCode.RESEND_COOLDOWN));
+            assertThat(sends.get()).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void 대소문자만_다른_이메일도_다른_계정이_쓰면_막는다() {
         saveUser("verify-2", NEW_EMAIL.toUpperCase());
 
@@ -156,7 +268,8 @@ class EmailVerificationIntegrationTest extends IntegrationTestSupport {
         // 만료된 링크로 로그인 없이 다시 받을 수 있다
         assertThat(emailVerificationService.resendByToken(token)).isEqualTo("ve***@example.com");
         verify(emailSendPort, times(2)).send(any());
-        assertError(() -> emailVerificationService.resendByToken(token), NotificationErrorCode.RESEND_COOLDOWN);
+        // 다시 보낸 뒤에는 새 링크로만 다시 받을 수 있다
+        assertError(() -> emailVerificationService.resendByToken(token), NotificationErrorCode.INVALID_TOKEN);
 
         age(8);
         assertError(() -> emailVerificationService.verifyEmail(token), NotificationErrorCode.VERIFICATION_CANCELED);
@@ -215,6 +328,13 @@ class EmailVerificationIntegrationTest extends IntegrationTestSupport {
                 UPDATE email_verification SET created_at = now() - make_interval(days => ?),
                 last_sent_at = now() - make_interval(days => ?), expires_at = now() - make_interval(days => ?)
                 WHERE user_id = ?""", days, days, days - 1, userId);
+        jdbcTemplate.update("UPDATE email_send_log SET sent_at = now() - make_interval(days => ?) WHERE user_id = ?",
+                days, userId);
+    }
+
+    // 1분 쿨다운을 지난 것으로 만든다
+    private void passCooldown(Long id) {
+        jdbcTemplate.update("UPDATE email_send_log SET sent_at = sent_at - interval '2 minutes' WHERE user_id = ?", id);
     }
 
     private void saveOldSetting(Long id) {
@@ -236,8 +356,17 @@ class EmailVerificationIntegrationTest extends IntegrationTestSupport {
                 .provider("kakao").providerId(providerId).userRole(UserRole.RECOMMENDATION).build()).getId();
     }
 
+    private int pendingCount(String email) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM email_verification WHERE user_id = ? AND email = ? AND used_at IS NULL",
+                Integer.class, userId, email);
+    }
+
     private String sendAndGetToken() {
-        emailVerificationService.sendVerificationEmail(userId, NEW_EMAIL);
+        return sendAndGetToken(NEW_EMAIL);
+    }
+
+    private String sendAndGetToken(String email) {
+        emailVerificationService.sendVerificationEmail(userId, email);
         ArgumentCaptor<EmailSendRequest> captor = ArgumentCaptor.forClass(EmailSendRequest.class);
         verify(emailSendPort).send(captor.capture());
         Matcher matcher = TOKEN.matcher(captor.getValue().htmlBody());

@@ -4,6 +4,7 @@ import apptive.fin.global.error.BusinessException;
 import apptive.fin.notification.adapter.EmailSendPort;
 import apptive.fin.notification.dto.EmailSendResult;
 import apptive.fin.notification.entity.EmailVerification;
+import apptive.fin.notification.entity.MailType;
 import apptive.fin.notification.repository.EmailSendLogRepository;
 import apptive.fin.notification.repository.EmailVerificationRepository;
 import apptive.fin.notification.service.EmailTemplateService;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
 
@@ -71,7 +73,6 @@ class EmailVerificationServiceTest {
         String email = "test@example.com";
 
         given(userRepository.findById(userId)).willReturn(Optional.of(testUser));
-        given(emailVerificationRepository.findLatestByUserIdAndEmail(userId, email)).willReturn(Optional.empty());
         given(passwordEncoder.encode(anyString())).willReturn("hashedToken");
         given(properties.appBaseUrl()).willReturn("https://y-fin.com");
         given(emailTemplateService.buildVerificationEmail(anyString())).willReturn("<html>인증</html>");
@@ -107,16 +108,15 @@ class EmailVerificationServiceTest {
         Long userId = 1L;
         String email = "test@example.com";
 
-        EmailVerification recentVerification = mock(EmailVerification.class);
-        given(recentVerification.canResend()).willReturn(false);
-
         given(userRepository.findById(userId)).willReturn(Optional.of(testUser));
-        given(emailVerificationRepository.findLatestByUserIdAndEmail(userId, email))
-                .willReturn(Optional.of(recentVerification));
+        given(emailSendLogRepository.findLastSentAt(any(), eq(MailType.VERIFICATION)))
+                .willReturn(Optional.of(Instant.now().minusSeconds(30)));
 
         // when & then
         assertThatThrownBy(() -> emailVerificationService.sendVerificationEmail(userId, email))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(NotificationErrorCode.RESEND_COOLDOWN));
+        verify(emailSendPort, never()).send(any());
     }
 
     @Test
@@ -126,7 +126,6 @@ class EmailVerificationServiceTest {
         String email = "test@example.com";
 
         given(userRepository.findById(userId)).willReturn(Optional.of(testUser));
-        given(emailVerificationRepository.findLatestByUserIdAndEmail(userId, email)).willReturn(Optional.empty());
         given(passwordEncoder.encode(anyString())).willReturn("hashedToken");
         given(properties.appBaseUrl()).willReturn("https://y-fin.com");
         given(emailTemplateService.buildVerificationEmail(anyString())).willReturn("<html>인증</html>");
