@@ -25,6 +25,7 @@ public record UnifiedSearchResultDto(
         List<ProductRateDto> governmentRateRanked,   // 탭B 정부상품 (실수령액순)
         List<ProductRateDto> bankRateRanked,         // 탭B 은행상품 (실수령액순)
         List<ProductRateDto> subscriptionProducts,   // 청약상품
+        Integer selectedSaveTrm,                     // 고른 저축기간(개월), 탭B 정부상품 선택 기간 묶음 구분용
 
         // === 단기예치 (SHORT_TERM) 결과 ===
         List<ParkingProductDto> parkingProducts,     // 탭D 파킹통장 (최고금리순)
@@ -51,6 +52,7 @@ public record UnifiedSearchResultDto(
                 .governmentRateRanked(result.governmentRateRanked())
                 .bankRateRanked(result.bankRateRanked())
                 .subscriptionProducts(result.subscriptionProducts())
+                .selectedSaveTrm(result.selectedSaveTrm())
                 .eligibleProductCount(result.eligibleProductCount())
                 .needsDepositAmount(request.depositAmount() == null || request.depositAmount() <= 0)
                 .needsMonthlySavingsGoal(false)

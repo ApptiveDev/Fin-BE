@@ -738,6 +738,34 @@ class ProductDetailServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void 상세의_saveTrm은_조회한_옵션의_기간이다() {
+        Long productId = productId("SEARCH_YOUTH_SAVING");
+        jdbcTemplate.update("""
+                INSERT INTO product_properties
+                    (product_id, provider_id, base_rate, max_rate, save_trm, is_joinable)
+                VALUES (
+                    ?,
+                    (SELECT id FROM provider WHERE code = 'SEARCH_BANK_B'),
+                    3.00,
+                    4.00,
+                    24,
+                    true
+                )
+                """, productId);
+        Long twoYearPropertyId = jdbcTemplate.queryForObject(
+                "SELECT id FROM product_properties WHERE product_id = ? AND save_trm = 24",
+                Long.class,
+                productId
+        );
+
+        ProductDetailResponseDto detail = productDetailService.getProductDetail(
+                productId, request(twoYearPropertyId, 100L), authenticatedUser());
+
+        assertThat(detail.saveTrms()).containsExactly(12, 24);
+        assertThat(detail.saveTrm()).isEqualTo(24);
+    }
+
+    @Test
     void 비활성_property를_직접_조회하면_선택한_과거옵션만_반환한다() {
         Long productId = productId("SEARCH_YOUTH_SAVING");
         jdbcTemplate.update("UPDATE provider SET apply_url = ? WHERE code = ?",

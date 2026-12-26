@@ -5,6 +5,7 @@ import apptive.fin.search.dto.ProductRateDto;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -283,7 +284,7 @@ class SearchServiceSortingTest {
 
         // When
         List<ProductMatchDto> collapsed = SearchService.collapseToBestPerProduct(
-                java.util.stream.Stream.of(shortOption, longOption));
+                java.util.stream.Stream.of(shortOption, longOption), Set.of());
 
         // Then
         assertThat(collapsed).extracting(ProductMatchDto::productPropertyId).containsExactly(12L);
@@ -385,7 +386,7 @@ class SearchServiceSortingTest {
         List<ProductRateDto> products = List.of(lowContribution, highContribution);
 
         // When
-        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(products);
+        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(products, Set.of());
 
         // Then: 기여금 높은 순 (수익률이 낮아도 기여금이 높으면 먼저)
         assertThat(sorted).extracting(ProductRateDto::productId)
@@ -401,7 +402,7 @@ class SearchServiceSortingTest {
         List<ProductRateDto> products = List.of(lowYield, highYield);
 
         // When
-        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(products);
+        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(products, Set.of());
 
         // Then: 수익률 높은 순
         assertThat(sorted).extracting(ProductRateDto::productId)
@@ -419,12 +420,42 @@ class SearchServiceSortingTest {
         List<ProductRateDto> products = List.of(p4, p3, p2, p1);  // 무작위 순서
 
         // When
-        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(products);
+        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(products, Set.of());
 
         // Then: 1순위 기여금 DESC → 2순위 수익률 DESC → 3순위 상품명 ASC
         // p1(150만) → p2(100만, 5%) → p3(100만, 4%) → p4(50만)
         assertThat(sorted).extracting(ProductRateDto::productId)
                 .containsExactly(1L, 2L, 3L, 4L);
+    }
+
+    @Test
+    void 탭B_정부정렬은_선택_기간_상품이_기여금총액보다_먼저다() {
+        // Given: 선택 기간(propertyId 10) 상품은 기여금이 작고, 다른 기간 상품은 기여금이 크다
+        ProductRateDto matchedTerm = createGovRateDto(1L, "선택기간", 500_000L, 3.0);
+        ProductRateDto otherTermHigh = createGovRateDto(2L, "다른기간고기여금", 1_500_000L, 3.0);
+        ProductRateDto otherTermLow = createGovRateDto(3L, "다른기간저기여금", 1_000_000L, 3.0);
+
+        // When
+        List<ProductRateDto> sorted = SearchService.sortedByGovernmentRate(
+                List.of(otherTermLow, otherTermHigh, matchedTerm), Set.of(10L));
+
+        // Then: 선택 기간 묶음 → 다른 기간 묶음(기여금 DESC)
+        assertThat(sorted).extracting(ProductRateDto::productId)
+                .containsExactly(1L, 2L, 3L);
+    }
+
+    @Test
+    void 탭B_정부_대표옵션은_환산수익률보다_선택_기간이_먼저다() {
+        // Given: 같은 상품의 24개월 옵션(수익률 높음)과 36개월 옵션(선택 기간)
+        ProductRateDto twoYears = createGovRateDto(1L, "기쁨두배", 1_000_000L, 50.0);
+        ProductRateDto threeYears = ProductRateDto.builder()
+                .productId(1L).productPropertyId(11L).achievableRate(30.0).build();
+
+        // When & Then
+        assertThat(SearchService.governmentRepresentativeOrder(Set.of(11L)).compare(threeYears, twoYears))
+                .isNegative();
+        assertThat(SearchService.governmentRepresentativeOrder(Set.of()).compare(twoYears, threeYears))
+                .isNegative();
     }
 
     private ProductRateDto createGovRateDto(Long productId, String name, Long contribution, double achievableRate) {

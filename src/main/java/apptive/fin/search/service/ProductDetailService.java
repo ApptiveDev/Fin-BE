@@ -248,6 +248,7 @@ public class ProductDetailService {
                 .content(product.getContent())
                 .contentSummary(product.getContentSummary())
                 .saveTrms(saveTrms(detailProperties))
+                .saveTrm(selected != null ? selected.getSaveTrm() : null)
                 .matchScore(matchScore)
                 .minAge(selected != null ? selected.getMinAge() : null)
                 .maxAge(selected != null ? selected.getMaxAge() : null)

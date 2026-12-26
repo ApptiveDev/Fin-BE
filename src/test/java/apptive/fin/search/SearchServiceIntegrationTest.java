@@ -131,8 +131,9 @@ class SearchServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void 적합도순과_금리순은_같은_상품에서_각각_자기_대표옵션을_고른다() {
-        // 청년우대적금에 36개월·고금리 옵션을 붙이면 탭A(적합도)는 12개월, 탭B(금리)는 36개월을 고른다.
+    void 적합도순과_실수령액순은_같은_상품에서_선택_기간_옵션을_대표로_고른다() {
+        // 청년우대적금에 36개월·고금리 옵션을 붙여도 1년을 고르면 두 탭 모두 12개월 옵션을 고른다.
+        // FE는 탭A 대표 옵션으로 상세를 조회하므로 두 탭의 옵션이 같아야 카드와 상세 값이 맞는다.
         insertLongTermHighRateOption();
 
         ProductSearchResultDto result = searchService.search(
@@ -143,7 +144,9 @@ class SearchServiceIntegrationTest extends IntegrationTestSupport {
 
         ProductMatchDto matchCard = findMatch(result.bankRanked(), "청년우대적금");
         ProductRateDto rateCard = findRate(result.bankRateRanked(), "청년우대적금");
-        assertThat(matchCard.productPropertyId()).isNotEqualTo(rateCard.productPropertyId());
+        assertThat(rateCard.saveTrm()).isEqualTo(12);
+        assertThat(matchCard.productPropertyId()).isEqualTo(rateCard.productPropertyId());
+        assertThat(result.selectedSaveTrm()).isEqualTo(12);
     }
 
     @Test

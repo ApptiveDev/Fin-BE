@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -180,6 +181,14 @@ public class SearchService {
                 .filter(option -> option.product().isBank())
                 .toList();
 
+        // 선택한 저축기간과 같은 기간의 옵션. 탭B 은행은 이 옵션만, 정부와 탭A는 이 옵션을 대표로 먼저 고른다.
+        Integer targetSaveTrm = request.getSaveTrm(resolvedKeywords);
+        Set<Long> termMatchedPropertyIds = eligible.stream()
+                .map(EligibleProductOption::property)
+                .filter(property -> targetSaveTrm != null && targetSaveTrm.equals(property.getSaveTrm()))
+                .map(ProductProperty::getId)
+                .collect(Collectors.toSet());
+
         // tabB 활성화 여부 판별
         boolean tabBEnabled = searchRequestPolicy.canUsePersonalization(
                 request,
@@ -211,7 +220,8 @@ public class SearchService {
                             );
                             Long tieBreaker = rateDto.expectedTotalContribution();  // 정부: 기여금 총액
                             return withTieBreaker(dto, tieBreaker);
-                        })
+                        }),
+                termMatchedPropertyIds
         );
 
         // 은행상품 점수 계산 + tieBreaker(세후실수령액) 설정 후 정렬
@@ -236,7 +246,8 @@ public class SearchService {
                             );
                             Long tieBreaker = rateDto.netReturn();
                             return withTieBreaker(dto, tieBreaker);
-                        })
+                        }),
+                termMatchedPropertyIds
         );
 
         // 탭별 활성화여부 계산
@@ -247,8 +258,9 @@ public class SearchService {
                 .build();
 				
 				
-        // tabB가 활성화되어 있으면 정부상품 기여금총액(수익률) 높은순으로 정렬, 비활성화면 빈 리스트
-        // PRD 동점 규칙: 기여금총액 → 환산수익률 → 상품명
+        // tabB가 활성화되어 있으면 정부상품을 선택 기간 상품 먼저, 그 안에서 기여금총액 높은순으로 정렬, 비활성화면 빈 리스트
+        // 정부 상품은 선택 기간 옵션이 드물어(1년 1개, 6개월 0개) 거르지 않고 다른 기간 상품을 아래에 둔다.
+        // 동점 규칙: 선택 기간 일치 → 기여금총액 → 환산수익률 → 상품명
         List<ProductRateDto> governmentRateRanked = tabBEnabled
                 ? govList.stream()
                         .map(option -> rateCalculatorService.calculate(
@@ -263,16 +275,22 @@ public class SearchService {
                                 Collectors.toMap(
                                         ProductRateDto::productId,
                                         Function.identity(),
-                                        (left, right) -> left.achievableRate() >= right.achievableRate() ? left : right
+                                        // 대표 옵션: 선택 기간 옵션 → 환산수익률 높은 옵션
+                                        (left, right) -> governmentRepresentativeOrder(termMatchedPropertyIds)
+                                                .compare(left, right) <= 0 ? left : right
                                 ),
-                                map -> sortedByGovernmentRate(map.values())
+                                map -> sortedByGovernmentRate(map.values(), termMatchedPropertyIds)
                         ))
                 : List.of();
 
-        // tabB가 활성화되어 있으면 은행상품 세후실수령액순 정렬, 비활성화면 빈 리스트
+        // tabB가 활성화되어 있으면 선택 기간 은행상품만 세후실수령액순 정렬, 비활성화면 빈 리스트
+        // 기간이 길수록 실수령액이 커져 기간을 섞으면 장기 상품만 위로 오므로 기간을 거른다.
+        // bankList 자체를 거르면 탭A 목록과 #최고이율 상위 30% 기준이 바뀌므로 여기서만 거른다.
         // PRD 동점 규칙: 실수령액 → 최고금리 → 상품명
         List<ProductRateDto> bankRateRanked = tabBEnabled
                 ? bankList.stream()
+                        .filter(option -> targetSaveTrm == null
+                                || termMatchedPropertyIds.contains(option.property().getId()))
                         .map(option -> rateCalculatorService.calculate(
                                 option.product(),
                                 option.property(),
@@ -337,6 +355,7 @@ public class SearchService {
                 )
                 .governmentTop3(governmentTop3)
                 .bankTop3(bankTop3)
+                .selectedSaveTrm(targetSaveTrm)
                 .build();
     }
 
@@ -364,14 +383,18 @@ public class SearchService {
                 .toList();
     }
 
-    // 상품별로 총점이 가장 높은 (Product, ProductProperty) 쌍만 남기고 총점 내림차순 정렬(순수 함수, 테스트 용이하도록 분리).
-    // 같은 상품의 옵션끼리도 탭 A 정렬 규칙(적합도 → tieBreaker → 상품명)으로 대표를 고른다. 모두 같으면 먼저 계산된 항목.
-    static List<ProductMatchDto> collapseToBestPerProduct(Stream<ProductMatchDto> scored) {
+    // 상품별로 대표 (Product, ProductProperty) 쌍 하나만 남기고 총점 내림차순 정렬(순수 함수, 테스트 용이하도록 분리).
+    // 대표는 선택 기간 옵션(termMatchedPropertyIds)을 먼저 고르고, 그 안에서 탭 A 정렬 규칙(적합도 → tieBreaker → 상품명)을 따른다.
+    // 탭B와 같은 기간 옵션을 대표로 두어야 FE가 탭A 대표로 조회한 상세와 탭B 카드의 기간이 어긋나지 않는다. 모두 같으면 먼저 계산된 항목.
+    static List<ProductMatchDto> collapseToBestPerProduct(Stream<ProductMatchDto> scored, Set<Long> termMatchedPropertyIds) {
+        Comparator<ProductMatchDto> representativeOrder = Comparator
+                .comparing((ProductMatchDto dto) -> !termMatchedPropertyIds.contains(dto.productPropertyId()))
+                .thenComparing(tabAComparator());
         return scored.collect(Collectors.collectingAndThen(
                 Collectors.toMap(
                         ProductMatchDto::productId,
                         Function.identity(),
-                        (left, right) -> tabAComparator().compare(left, right) <= 0 ? left : right
+                        (left, right) -> representativeOrder.compare(left, right) <= 0 ? left : right
                 ),
                 map -> map.values().stream()
                         .sorted(tabAComparator())
@@ -442,22 +465,38 @@ public class SearchService {
     }
 
     /**
-     * 탭B 정부 정렬: 기여금총액 DESC → 환산수익률 DESC → 상품명 ASC
+     * 탭B 정부 상품별 대표 옵션: 선택 기간 옵션 → 환산수익률 DESC
      */
-    static List<ProductRateDto> sortedByGovernmentRate(Collection<ProductRateDto> products) {
+    static Comparator<ProductRateDto> governmentRepresentativeOrder(Set<Long> termMatchedPropertyIds) {
+        return Comparator
+                .comparing((ProductRateDto dto) -> !termMatchedPropertyIds.contains(dto.productPropertyId()))
+                .thenComparing(ProductRateDto::achievableRate, Comparator.reverseOrder());
+    }
+
+    /**
+     * 탭B 정부 정렬: 선택 기간 일치 → 기여금총액 DESC → 환산수익률 DESC → 상품명 ASC
+     */
+    static List<ProductRateDto> sortedByGovernmentRate(Collection<ProductRateDto> products, Set<Long> termMatchedPropertyIds) {
         return products.stream()
                 .sorted((a, b) -> {
-                    // 1순위: 기여금 총액 내림차순
-                    long aContribution = a.expectedTotalContribution() != null ? a.expectedTotalContribution() : 0L;
-                    long bContribution = b.expectedTotalContribution() != null ? b.expectedTotalContribution() : 0L;
-                    int cmp = Long.compare(bContribution, aContribution);
+                    // 1순위: 선택 기간 옵션 먼저
+                    int cmp = Boolean.compare(
+                            !termMatchedPropertyIds.contains(a.productPropertyId()),
+                            !termMatchedPropertyIds.contains(b.productPropertyId())
+                    );
                     if (cmp != 0) return cmp;
 
-                    // 2순위: 환산수익률 내림차순
+                    // 2순위: 기여금 총액 내림차순
+                    long aContribution = a.expectedTotalContribution() != null ? a.expectedTotalContribution() : 0L;
+                    long bContribution = b.expectedTotalContribution() != null ? b.expectedTotalContribution() : 0L;
+                    cmp = Long.compare(bContribution, aContribution);
+                    if (cmp != 0) return cmp;
+
+                    // 3순위: 환산수익률 내림차순
                     cmp = Double.compare(b.achievableRate(), a.achievableRate());
                     if (cmp != 0) return cmp;
 
-                    // 3순위: 상품명 오름차순
+                    // 4순위: 상품명 오름차순
                     String aName = a.productName() != null ? a.productName() : "";
                     String bName = b.productName() != null ? b.productName() : "";
                     return aName.compareTo(bName);
