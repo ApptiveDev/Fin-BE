@@ -82,8 +82,4 @@ public class EmailVerification {
         this.resendCount++;
         this.lastSentAt = Instant.now();
     }
-
-    public boolean canResend() {
-        return lastSentAt.plusSeconds(60).isBefore(Instant.now());
-    }
 }

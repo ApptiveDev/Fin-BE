@@ -32,6 +32,7 @@ public enum NotificationErrorCode implements ErrorCode {
     VERIFICATION_CANCELED(HttpStatus.BAD_REQUEST, "021", "7일 동안 인증하지 않아 알림 신청이 취소됐습니다."),
     NOTIFICATION_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "022", "알림은 최대 30개까지 설정할 수 있습니다."),
     VERIFIED_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "023", "이메일을 먼저 인증해 주세요."),
+    VERIFICATION_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "024", "인증 메일을 너무 많이 요청했습니다. 잠시 후 다시 시도해 주세요."),
     ;
 
     private final String codePrefix = "N";

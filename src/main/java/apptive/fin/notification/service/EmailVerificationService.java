@@ -23,9 +23,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.Locale;
 
 @Slf4j
 @Service
@@ -35,6 +37,9 @@ public class EmailVerificationService {
     private static final int TOKEN_EXPIRY_HOURS = 24;
     private static final int TOKEN_PREFIX_LENGTH = 8;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
+    // 인증 메일은 유저당, 주소당 24시간 동안 이 수까지만 보낸다 (자정 초기화 대신 이동 구간)
+    private static final int DAILY_SEND_LIMIT = 5;
+    private static final Duration SEND_LIMIT_WINDOW = Duration.ofHours(24);
 
     private final EmailVerificationRepository emailVerificationRepository;
     private final UserRepository userRepository;
@@ -50,7 +55,9 @@ public class EmailVerificationService {
      * @return 이미 확인된 이메일(소셜 계정 이메일, 지금 인증된 이메일)이라 인증 메일 없이 끝났으면 true
      */
     @Transactional
-    public boolean sendVerificationEmail(Long userId, String email) {
+    public boolean sendVerificationEmail(Long userId, String requestedEmail) {
+        // 발송 이력을 주소로 세므로 대소문자만 다른 주소를 하나로 맞춘다
+        String email = normalize(requestedEmail);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(NotificationErrorCode.USER_NOT_FOUND));
 
@@ -60,12 +67,58 @@ public class EmailVerificationService {
             return true;
         }
 
-        emailVerificationRepository.findLatestByUserIdAndEmail(userId, email)
-                .ifPresent(existing -> {
-                    if (!existing.canResend()) {
-                        throw new BusinessException(NotificationErrorCode.RESEND_COOLDOWN);
-                    }
+        issueAndSend(user, email);
+        return false;
+    }
+
+    /**
+     * 만료된 인증 링크 화면에서 로그인 없이 다시 보낸다. 받은 링크의 토큰이 있어야 하고, 그 링크의 주소로만 보낸다.
+     * 로그인하지 않은 요청이므로 메일만 다시 보내고 알림 이메일이나 대기 중인 인증은 바꾸지 않는다.
+     */
+    @Transactional
+    public String resendByToken(String rawToken) {
+        EmailVerification verification = findByToken(rawToken);
+        if (verification.isUsed()) {
+            throw new BusinessException(NotificationErrorCode.ALREADY_VERIFIED);
+        }
+        if (verification.isCanceled()) {
+            throw new BusinessException(NotificationErrorCode.VERIFICATION_CANCELED);
+        }
+        // 새 링크는 받은 메일함으로만 가므로, 가장 최근 링크로만 다시 보내게 하면 유출된 링크 하나로는 한 번만 보낼 수 있다
+        boolean latest = emailVerificationRepository
+                .findLatestByUserIdAndEmail(verification.getUser().getId(), verification.getEmail())
+                .map(found -> found.getId().equals(verification.getId()))
+                .orElse(false);
+        if (!latest) {
+            throw new BusinessException(NotificationErrorCode.INVALID_TOKEN);
+        }
+
+        User user = verification.getUser();
+        String email = normalize(verification.getEmail());
+        validateNotUsedByOther(user, email);
+        issueAndSend(user, email);
+        return mask(email);
+    }
+
+    // 인증 메일 발송은 모두 여기를 거친다. 쿨다운과 상한은 지워지지 않는 발송 이력으로 센다.
+    private void issueAndSend(User user, String email) {
+        // 잠그지 않으면 동시에 들어온 요청이 서로의 발송 이력을 보지 못하고 모두 검사를 통과한다
+        userRepository.findByIdForUpdate(user.getId());
+        // 주소를 바꿔 가며 보내지 못하게 주소와 상관없이 유저 단위로 본다
+        Instant now = Instant.now();
+        emailSendLogRepository.findLastSentAt(user.getId(), MailType.VERIFICATION)
+                .filter(lastSentAt -> lastSentAt.plusSeconds(RESEND_COOLDOWN_SECONDS).isAfter(now))
+                .ifPresent(lastSentAt -> {
+                    throw new BusinessException(NotificationErrorCode.RESEND_COOLDOWN);
                 });
+        // 여러 계정으로 한 주소에 몰아 보내는 것도 막는다. 두 경우 같은 오류라 다른 계정의 발송 여부는 드러나지 않는다.
+        Instant since = now.minus(SEND_LIMIT_WINDOW);
+        if (emailSendLogRepository.countByUserIdAndMailTypeAndSentAtAfter(user.getId(), MailType.VERIFICATION, since)
+                >= DAILY_SEND_LIMIT
+                || emailSendLogRepository.countByToEmailAndMailTypeAndSentAtAfter(email, MailType.VERIFICATION, since)
+                >= DAILY_SEND_LIMIT) {
+            throw new BusinessException(NotificationErrorCode.VERIFICATION_SEND_LIMIT);
+        }
 
         String rawToken = generateSecureToken();
         String tokenHash = passwordEncoder.encode(rawToken);
@@ -106,22 +159,7 @@ public class EmailVerificationService {
             throw new BusinessException(NotificationErrorCode.EMAIL_SEND_FAILED);
         }
 
-        log.info("Verification email sent to {} for user {}", email, userId);
-        return false;
-    }
-
-    /** 만료된 인증 링크 화면에서 로그인 없이 다시 보낸다. 받은 링크의 토큰이 있어야 하고, 그 링크의 주소로만 보낸다. */
-    @Transactional
-    public String resendByToken(String rawToken) {
-        EmailVerification verification = findByToken(rawToken);
-        if (verification.isUsed()) {
-            throw new BusinessException(NotificationErrorCode.ALREADY_VERIFIED);
-        }
-        if (verification.isCanceled()) {
-            throw new BusinessException(NotificationErrorCode.VERIFICATION_CANCELED);
-        }
-        sendVerificationEmail(verification.getUser().getId(), verification.getEmail());
-        return mask(verification.getEmail());
+        log.info("Verification email sent to {} for user {}", email, user.getId());
     }
 
     @Transactional(readOnly = true)
@@ -191,6 +229,10 @@ public class EmailVerificationService {
         if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, user.getId())) {
             throw new BusinessException(UserErrorCode.EMAIL_ALREADY_EXISTS);
         }
+    }
+
+    private static String normalize(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     // ab***@example.com

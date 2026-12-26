@@ -12,7 +12,7 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
 
     Optional<EmailVerification> findByTokenHash(String tokenHash);
 
-    @Query("SELECT ev FROM EmailVerification ev WHERE ev.user.id = :userId AND ev.email = :email AND ev.usedAt IS NULL ORDER BY ev.createdAt DESC LIMIT 1")
+    @Query("SELECT ev FROM EmailVerification ev WHERE ev.user.id = :userId AND ev.email = :email AND ev.usedAt IS NULL ORDER BY ev.createdAt DESC, ev.id DESC LIMIT 1")
     Optional<EmailVerification> findLatestByUserIdAndEmail(@Param("userId") Long userId, @Param("email") String email);
 
     @Query("SELECT ev FROM EmailVerification ev JOIN FETCH ev.user WHERE ev.tokenPrefix = :prefix")
