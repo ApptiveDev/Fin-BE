@@ -1,0 +1,22 @@
+name: 개선 요청
+description: 고치면 좋을 점을 근거와 함께 제안해 주세요.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 문제
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 근거 (지표나 피드백)
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 제안
+    validations:
+      required: true
