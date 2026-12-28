@@ -51,6 +51,9 @@ services:
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL}
       # 메일 속 인증·수신거부 링크의 주소. nginx가 / 전체를 backend로 넘긴다.
       APP_BASE_URL: https://${SERVER_NAME}
+      # 운영 대시보드 지표 (docs/implementation/monitoring.md)
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      METRICS_ENVIRONMENT: ${METRICS_ENVIRONMENT:-qa}
     # nginx를 거쳐서만 들어온다
     expose:
       - "8080"
@@ -72,6 +75,25 @@ services:
       - "127.0.0.1:5678:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
+  # Grafana Cloud가 DB 포트를 열지 않고 Postgres를 조회하게 하는 연결 프로그램. 서버에서 밖으로만 연결한다.
+  # 토큰이 등록된 환경에서만 remote-deploy.sh가 띄운다.
+  pdc-agent:
+    image: grafana/pdc-agent:0.0.72
+    container_name: fin-pdc-agent
+    profiles: ["grafana"]
+    restart: always
+    logging: *logging
+    mem_limit: 96m
+    command:
+      # 이 네트워크의 다른 주소에는 닿지 못하게 Postgres만 허용한다.
+      - -ssh-flag=-o PermitRemoteOpen=postgres:5432
+      # Grafana 설정 화면이 주는 주소 형식. -cluster만 주면 예전 형식(…-api-<cluster>)으로 연결한다.
+      - -api-fqdn=private-datasource-connect-api.${GRAFANA_PDC_CLUSTER:-}.grafana.net
+      - -gateway-fqdn=private-datasource-connect.${GRAFANA_PDC_CLUSTER:-}.grafana.net
+    environment:
+      GCLOUD_PDC_SIGNING_TOKEN: ${GRAFANA_PDC_TOKEN:-}
+      GCLOUD_HOSTED_GRAFANA_ID: ${GRAFANA_HOSTED_ID:-}
 
 volumes:
   postgres_data:

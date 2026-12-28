@@ -14,10 +14,39 @@ sudo docker compose up -d
 # backend가 새로 만들어지면 IP가 바뀐다. nginx는 기동 시 backend 주소를 잡으므로 다시 띄운다.
 sudo docker compose restart nginx
 
+# .env의 값은 작은따옴표로 감싸여 있다.
+env_value() {
+  sed -n "s/^$1='\\(.*\\)'$/\\1/p" .env
+}
+
+# 운영 대시보드(Grafana)용 읽기 전용 DB 계정과 PDC. 값이 등록되지 않은 환경에서는 건너뛴다.
+setup_grafana() {
+  local password
+  password=$(env_value GRAFANA_DB_PASSWORD)
+  if [ -n "$password" ]; then
+    if [[ ! "$password" =~ ^[A-Za-z0-9]{16,}$ ]]; then
+      echo "GRAFANA_DB_PASSWORD must be 16+ alphanumeric characters" >&2
+      return 1
+    fi
+    # 비밀번호가 프로세스 목록에 남지 않게 표준 입력으로 넘긴다.
+    {
+      cat grafana/reader-grants.sql
+      echo "ALTER ROLE grafana_reader LOGIN PASSWORD '$password';"
+    } | sudo docker compose exec -T postgres \
+      psql -q -v ON_ERROR_STOP=1 --single-transaction -U user -d database || return 1
+  fi
+  if [ -n "$(env_value GRAFANA_PDC_TOKEN)" ] && [ -n "$(env_value GRAFANA_PDC_CLUSTER)" ] \
+      && [ -n "$(env_value GRAFANA_HOSTED_ID)" ]; then
+    sudo docker compose --profile grafana up -d --no-deps pdc-agent || return 1
+  fi
+}
+
 # nginx를 거쳐 공개 API가 응답할 때까지 기다린다(e2-micro에서 기동이 느리다).
 for _ in $(seq 1 40); do
   if sudo docker compose exec -T nginx \
       wget -q -O /dev/null --no-check-certificate https://127.0.0.1/api/categories; then
+    # 대시보드 설정이 실패해도 서비스 배포는 성공으로 본다. Actions 화면에 경고로 남긴다.
+    setup_grafana || echo "::warning::Grafana 설정에 실패했습니다. 대시보드가 갱신되지 않을 수 있습니다."
     # 이미지는 SHA 태그가 붙어 -f(태그 없는 이미지만)로는 안 지워진다. 실행 중인 컨테이너가 쓰는 것만 남긴다.
     sudo docker image prune -af
     exit 0

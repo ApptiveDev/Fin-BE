@@ -47,6 +47,7 @@ Y-Fin. 기획(노션)과 이 저장소의 백엔드 구현을 정리한 문서�
 | [calendar](implementation/calendar.md) | B1 캘린더: 1·2계층 데이터, 일정·자격 판정, 조회 API |
 | [development](implementation/development.md) | 로컬 실행, DB 초기화, 테스트, 작업 규칙 |
 | [deployment](implementation/deployment.md) | main→dev·release→운영 배포, 서버 구성, GCP OIDC·IAP 설정, 롤백 |
+| [monitoring](implementation/monitoring.md) | 운영 대시보드(Grafana): 패널 정의, 연결 설정, 정식 배포 때 바꿀 것 |
 | [plan-vs-implementation](implementation/plan-vs-implementation.md) | 기획과 구현이 다른 부분, 루트 README와 코드 불일치 |
 
 ## 문서 관리
