@@ -16,13 +16,33 @@
 
 ## 목표 구성
 
-~~~text
-www.y-fin.com (Vercel)에서 실행되는 브라우저
-  └─ HTTPS → api.y-fin.com (고정 IP) → Nginx → Spring Boot
-                                                └─ Cloud SQL Auth Proxy → PostgreSQL 16 (Private IP)
-Fin-API Actions → IAP SSH 터널 → 같은 VM의 127.0.0.1:5678 → 같은 Proxy
-Grafana Alloy → 내부 Actuator에서 수집 → Grafana Cloud
-~~~
+```mermaid
+flowchart TB
+    User[사용자] --> FE[Frontend / Vercel]
+    FE -->|HTTPS| Nginx
+
+    subgraph GCP["GCP · 서울 리전"]
+        subgraph VM["Compute Engine · e2-small"]
+            Nginx[Nginx] --> BE[Spring Boot]
+            Alloy[Grafana Alloy]
+            Alloy -.->|Scrape| BE
+        end
+        BE -->|Private IP| DB[(Cloud SQL PostgreSQL)]
+    end
+
+    subgraph Github["GitHub Actions"]
+        CD[Backend CI/CD]
+        Batch[Fin-API 배치]
+        TF[Terraform]
+    end
+
+    CD -->|OIDC + IAP| VM
+    Batch -->|IAP 터널 경유| DB
+    TF -.->|인프라 관리| GCP
+    Alloy -->|Remote Write| Grafana[Grafana Cloud]
+```
+
+브라우저는 Vercel에서 `www.y-fin.com`을 불러온 뒤 `api.y-fin.com`으로 직접 요청한다. 그림에서 생략한 Cloud SQL Auth Proxy는 VM에서 실행된다. Spring Boot는 Compose 내부에서, Fin-API 배치는 IAP SSH 터널로 VM의 `127.0.0.1:5678`을 통해 같은 프록시에 연결한다.
 
 - **GCE**는 서울(`asia-northeast3`) e2-small(2GB)로 시작한다. DB와 수집기는 VM 밖에서 돈다. [dev의 메모리 측정](deployment.md)은 참고치다. 배포 도중과 검색 부하에서 CPU, 메모리, swap, p95를 재고 자원 부족이 반복되면 e2-medium(4GB)으로 올린다.
 - **Cloud SQL**은 PostgreSQL 16 Enterprise, db-g1-small, SSD 10GB부터 검토한다. [공유 CPU는 SLA 대상에서 제외](https://cloud.google.com/sql/pricing)되고 [단일 존은 장애 시 자동 전환되지 않는다](https://cloud.google.com/sql/docs/postgres/high-availability). 자동 백업, 시점 복구(PITR), 삭제 방지, 저장 공간 자동 증가와 상한을 명시한다.
