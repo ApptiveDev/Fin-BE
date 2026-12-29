@@ -1,0 +1,45 @@
+name: Project status notify
+
+# 운영 이슈보드(조직 Project #14)에서 Status가 바뀐 카드를 Discord로 알린다.
+# 보드 카드 이동은 레포 웹훅으로 오지 않고 Actions 트리거도 없어서 5분마다 조회한다(schedule 최소 간격, 실제로는 더 밀릴 수 있음).
+# 구간은 지난번 성공한 main 실행의 시작 시각부터 이번 실행의 시작 시각까지라서, 실패한 실행의 구간은 다음 성공 때 함께 알린다.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  # 바로 한 번 돌릴 때 (Actions 탭 → Run workflow). main에 성공 기록이 없으면 최근 10분을 본다.
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+concurrency:
+  group: project-status-notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: Notify status changes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Send changes to Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # GITHUB_TOKEN은 조직 보드를 읽지 못해 read:project 권한 토큰을 따로 쓴다.
+          PROJECT_TOKEN: ${{ secrets.PROJECT_READ_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_ISSUE_WEBHOOK_URL }}
+        run: |
+          until=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/project-status-notify.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].run_started_at // empty')
+          if [ -z "$since" ]; then
+            since=$(date -u -d "$until - 10 minutes" +%Y-%m-%dT%H:%M:%SZ)
+          fi
+          python tools/notify_project_status.py --since "$since" --until "$until"
