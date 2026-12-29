@@ -1,0 +1,45 @@
+name: 버그 신고
+description: 화면에서 발견한 버그를 알려 주세요.
+labels: [bug]
+body:
+  - type: input
+    id: screen-id
+    attributes:
+      label: 화면 ID
+      placeholder: "예: Y3-2-007"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 단계
+      placeholder: |
+        1. 목돈 만들기 탭에서 저축기간 12개월 선택
+        2. 실수령액순 정렬
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 환경 (브라우저, 기기)
+      placeholder: "예: Chrome / Windows 11, Safari / iPhone 15"
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 스크린샷
+      description: 이미지를 끌어다 놓으면 첨부됩니다.
