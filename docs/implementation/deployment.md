@@ -130,6 +130,8 @@ OS Login을 켜면 메타데이터 SSH 키로는 접속할 수 없다. 사람도
 
 ## 새 서버 준비 (prod)
 
+Cloud SQL을 사용하는 첫 운영 배포는 [운영 배포 계획](prod-deployment-plan.md)의 준비 작업과 전환 순서를 먼저 확인한다. 아래는 현재 Compose 기준의 절차다.
+
 1. VM 생성(Docker, compose 플러그인 설치), 방화벽 80/443, 위 OS Login·IAP 설정.
 2. 도메인 연결 후 certbot으로 `/etc/letsencrypt/live/<도메인>/` 인증서 발급(80 포트를 쓰므로 nginx 컨테이너가 뜨기 전에). 갱신 시에는 `docker restart fin-nginx`.
 3. Fin-BE Environment `prod`에 위 값 등록. `release` 브랜치를 만들면 첫 배포가 나간다.
