@@ -150,6 +150,24 @@ class SearchServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void TOP3는_선택_기간_옵션이_있으면_점수가_더_높은_다른_기간_옵션보다_먼저_대표로_고른다() {
+        // 월 200을 희망하면 12개월 옵션(한도 50)은 납입액 점수가 깎이고, 한도 없는 24개월 옵션은
+        // 기간 점수 절반(인접)을 받아도 TOP3 총점이 더 높다. 그래도 리스트와 같이 12개월 옵션을 대표로 보여준다.
+        insertAdjacentUnlimitedOption();
+
+        ProductSearchResultDto result = searchService.search(
+                createRequest(200, List.of(
+                        new OptionRequestDto(CategoryIdEnum.PERIOD.getId(), AROUND_1_YEAR_PERIOD_OPTION_ID)
+                )),
+                authenticatedUser());
+
+        ProductMatchDto top3Card = findMatch(result.bankTop3(), "청년우대적금");
+        ProductMatchDto listCard = findMatch(result.bankRanked(), "청년우대적금");
+        assertThat(saveTrmOf(top3Card.productPropertyId())).isEqualTo(12);
+        assertThat(top3Card.productPropertyId()).isEqualTo(listCard.productPropertyId());
+    }
+
+    @Test
     @Disabled("V2 가중치 전환으로 V1 기반 기대값 변경 필요")
     void 기본상황이면_정부와_은행_상품을_적합도와_금리순으로_반환한다() {
         ProductSearchResultDto result = searchService.search(createRequest(50, List.of()), authenticatedUser());
@@ -504,6 +522,11 @@ class SearchServiceIntegrationTest extends IntegrationTestSupport {
                 .orElseThrow();
     }
 
+    private Integer saveTrmOf(Long productPropertyId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT save_trm FROM product_properties WHERE id = ?", Integer.class, productPropertyId);
+    }
+
     private long queryCountOf(Runnable action) {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
@@ -556,6 +579,24 @@ class SearchServiceIntegrationTest extends IntegrationTestSupport {
                 JOIN product p ON p.id = pp.product_id
                 WHERE p.product_code = 'SEARCH_YOUTH_SAVING'
                   AND pp.save_trm = 36
+                """);
+    }
+
+    // 청년우대적금에 납입 한도가 없는 24개월 옵션 추가. 1년 내외 선택 시 기간 점수는 절반(인접)이다.
+    private void insertAdjacentUnlimitedOption() {
+        jdbcTemplate.update("""
+                INSERT INTO product_properties (
+                    product_id, provider_id, base_rate, max_rate, min_monthly_limit, max_monthly_limit,
+                    min_age, max_age, requires_homeless, requires_householder,
+                    is_joinable, intr_rate_type, save_trm
+                )
+                VALUES (
+                    (SELECT id FROM product WHERE product_code = 'SEARCH_YOUTH_SAVING'),
+                    (SELECT id FROM provider WHERE code = 'SEARCH_BANK_B'),
+                    3.8, 4.5, 10, NULL,
+                    19, 29, false, false,
+                    true, 'SINGLE_INTEREST', 24
+                )
                 """);
     }
 

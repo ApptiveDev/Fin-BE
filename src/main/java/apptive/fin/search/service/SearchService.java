@@ -334,10 +334,10 @@ public class SearchService {
 
         // TOP3 균등 배점 (PRD: 3축 33/33/34)
         List<ProductMatchDto> governmentTop3 = generateTop3(
-                govList, request, resolvedKeywords, null
+                govList, request, resolvedKeywords, null, termMatchedPropertyIds
         );
         List<ProductMatchDto> bankTop3 = generateTop3(
-                bankList, request, resolvedKeywords, bankMaxInterestThreshold
+                bankList, request, resolvedKeywords, bankMaxInterestThreshold, termMatchedPropertyIds
         );
 
         return ProductSearchResultDto.builder()
@@ -434,34 +434,27 @@ public class SearchService {
 
     /**
      * TOP3 균등 배점 리스트 생성 (PRD: 3축 33/33/34).
-     * 상품별 베스트 property 선택 후 적합도순 상위 3개 반환.
+     * 상품별 대표 옵션은 리스트와 같은 규칙(선택 기간 옵션 → 점수 높은 옵션)으로 고르고, 대표 옵션 점수순 상위 3개를 반환한다.
+     * TOP3 점수에는 tieBreaker가 없어 tabAComparator가 점수 → 상품명으로 정렬한다.
      */
     private List<ProductMatchDto> generateTop3(
             List<EligibleProductOption> options,
             SearchRequestDto request,
             ResolvedKeywords resolvedKeywords,
-            Double bankMaxInterestThreshold
+            Double bankMaxInterestThreshold,
+            Set<Long> termMatchedPropertyIds
     ) {
-        return options.stream()
+        Stream<ProductMatchDto> scored = options.stream()
                 .map(option -> matchScoreService.scoreForTop3(
                         option.product(),
                         option.property(),
                         request,
                         resolvedKeywords,
                         bankMaxInterestThreshold
-                ))
-                .collect(Collectors.collectingAndThen(
-                        Collectors.toMap(
-                                ProductMatchDto::productId,
-                                Function.identity(),
-                                (left, right) -> left.totalScore() >= right.totalScore() ? left : right
-                        ),
-                        map -> map.values().stream()
-                                .sorted(Comparator.comparingDouble(ProductMatchDto::totalScore).reversed()
-                                        .thenComparing(ProductMatchDto::productName, Comparator.nullsLast(Comparator.naturalOrder())))
-                                .limit(3)
-                                .toList()
                 ));
+        return collapseToBestPerProduct(scored, termMatchedPropertyIds).stream()
+                .limit(3)
+                .toList();
     }
 
     /**
