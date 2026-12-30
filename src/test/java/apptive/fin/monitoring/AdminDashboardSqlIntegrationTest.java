@@ -57,6 +57,8 @@ class AdminDashboardSqlIntegrationTest extends IntegrationTestSupport {
     // Grafana가 실행 전에 바꿔 주는 부분
     private String expandMacros(String query) {
         return query.replace("${unit}", "week")
+                .replace("$__timeFrom()", "'2026-12-01T00:00:00Z'")
+                .replace("$__timeTo()", "'2026-12-31T00:00:00Z'")
                 .replaceAll("\\$__timeFilter\\((\\w+)\\)", "$1 >= now() - interval '7 days'");
     }
 }

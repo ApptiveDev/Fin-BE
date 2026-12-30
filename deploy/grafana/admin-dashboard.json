@@ -390,7 +390,7 @@
       },
       "targets": [
         {
-          "rawSql": "SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, provider AS metric, count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1",
+          "rawSql": "SELECT time, metric, sum(value)::bigint AS value FROM (SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, provider AS metric, count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT d AT TIME ZONE 'Asia/Seoul' AS time, m AS metric, 0 AS value FROM generate_series(date_trunc('${unit}', $__timeFrom()::timestamptz AT TIME ZONE 'Asia/Seoul'), LEAST($__timeTo()::timestamptz, now()) AT TIME ZONE 'Asia/Seoul', interval '1 ${unit}') d, unnest(ARRAY['google', 'kakao']) m) t GROUP BY 1, 2 ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
@@ -404,15 +404,13 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 70,
-            "lineWidth": 0,
-            "barAlignment": 1,
-            "barWidthFactor": 0.7,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
           },
           "unit": "short",
           "decimals": 0,
@@ -824,7 +822,7 @@
       },
       "targets": [
         {
-          "rawSql": "SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '찜' AS metric, count(*) AS value FROM my_fin WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '가입 상품' AS metric, count(*) AS value FROM subscription_registration WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, CASE notification_type WHEN 'DEADLINE' THEN '마감 알림' WHEN 'START' THEN '시작 알림' WHEN 'MATURITY' THEN '만기 알림' ELSE notification_type END AS metric, count(*) AS value FROM notification_setting WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1",
+          "rawSql": "SELECT time, metric, sum(value)::bigint AS value FROM (SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '찜' AS metric, count(*) AS value FROM my_fin WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '가입 상품' AS metric, count(*) AS value FROM subscription_registration WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, CASE notification_type WHEN 'DEADLINE' THEN '마감 알림' WHEN 'START' THEN '시작 알림' WHEN 'MATURITY' THEN '만기 알림' ELSE notification_type END AS metric, count(*) AS value FROM notification_setting WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT d AT TIME ZONE 'Asia/Seoul' AS time, m AS metric, 0 AS value FROM generate_series(date_trunc('${unit}', $__timeFrom()::timestamptz AT TIME ZONE 'Asia/Seoul'), LEAST($__timeTo()::timestamptz, now()) AT TIME ZONE 'Asia/Seoul', interval '1 ${unit}') d, unnest(ARRAY['찜', '가입 상품', '마감 알림', '시작 알림', '만기 알림']) m) t GROUP BY 1, 2 ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
@@ -838,15 +836,13 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 70,
-            "lineWidth": 0,
-            "barAlignment": 1,
-            "barWidthFactor": 0.7,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
           },
           "unit": "short",
           "decimals": 0,
