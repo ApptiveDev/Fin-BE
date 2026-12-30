@@ -19,6 +19,7 @@
 
 - `nginx`: 80 → 443 리다이렉트, 443에서 backend로 프록시. `deploy/nginx/templates/default.conf.template`의 `${SERVER_NAME}`을 기동 시 치환한다. 인증서는 서버의 `/etc/letsencrypt/live/<SERVER_NAME>/`.
 - `backend`: 위 이미지. Flyway가 기동 때 마이그레이션을 적용한다. 배포 때 DB를 초기화하지 않는다.
+- `pdc-agent`: Grafana Cloud가 DB를 조회하는 통로. 토큰이 등록된 환경에서만 뜬다([운영 대시보드](monitoring.md)).
 - `postgres`: 볼륨 `fin-be_postgres_data`. 포트는 서버 로컬(`127.0.0.1:5678`)에만 열고, 수집기(Fin-API)는 IAP SSH 터널로 접근한다.
 
 컨테이너 로그는 컨테이너당 10MB × 3개까지만 남긴다. 배포가 성공하면 실행 중인 컨테이너가 쓰지 않는 이미지를 지운다(SHA 이미지가 배포마다 약 200MB씩 쌓이기 때문).
@@ -75,6 +76,8 @@ Fin-BE 레포의 Environment `dev`, `prod`에 둔다.
 | secret | `JWT_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `KAKAO_CLIENT_ID/SECRET` | 앱 시크릿 |
 | secret | `RESEND_API_KEY` | Resend 메일 발송 키. Environment마다 따로 발급 |
 | secret | `UNSUBSCRIBE_SIGNING_SECRET` | 수신거부 링크 서명 키(`openssl rand -base64 32`). Environment마다 다른 값 |
+
+운영 대시보드용 값(`METRICS_TOKEN`, `GRAFANA_*`)은 [운영 대시보드](monitoring.md#github-environment-값)에 따로 적었다. 없어도 배포된다.
 
 메일 변수 셋(`FRONTEND_BASE_URL`, `RESEND_API_KEY`, `UNSUBSCRIBE_SIGNING_SECRET`)은 등록하지 않아도 앱이 떠서 배포 health check를 통과한다. 빈 값이 넘어가면 `application.yml` 기본값도 쓰이지 않으므로, 발송이 실패하고 인증 후 이동 주소가 깨진다. Environment를 새로 만들면 셋 다 등록한다.
 

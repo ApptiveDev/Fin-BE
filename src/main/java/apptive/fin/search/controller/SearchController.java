@@ -10,6 +10,7 @@ import apptive.fin.search.dto.SearchRequestDto;
 import apptive.fin.search.dto.UnifiedSearchResultDto;
 import apptive.fin.search.service.DynamicFormService;
 import apptive.fin.search.service.ProductDetailService;
+import apptive.fin.search.service.RecommendationMetrics;
 import apptive.fin.search.service.SearchService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class SearchController {
     private final DynamicFormService dynamicFormService;
     private final SearchService searchService;
     private final ProductDetailService productDetailService;
+    private final RecommendationMetrics recommendationMetrics;
 
     @PostMapping("/dynamic-form")
     public DynamicFormResponseDto dynamicForm(@Valid @RequestBody SearchRequestDto searchRequestDto) {
@@ -45,7 +47,9 @@ public class SearchController {
             @Valid @RequestBody SearchRequestDto searchRequestDto,
             @AuthenticationPrincipal AuthUserDetails userDetails
     ) {
-        return ResponseEntity.ok(searchService.searchUnified(searchRequestDto, userDetails));
+        UnifiedSearchResultDto result = searchService.searchUnified(searchRequestDto, userDetails);
+        recommendationMetrics.countRequest();
+        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/products")

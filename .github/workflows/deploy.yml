@@ -119,13 +119,22 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           UNSUBSCRIBE_SIGNING_SECRET: ${{ secrets.UNSUBSCRIBE_SIGNING_SECRET }}
           FRONTEND_BASE_URL: ${{ vars.FRONTEND_BASE_URL }}
+          # 운영 대시보드. 등록하지 않으면 해당 기능만 꺼진다(docs/implementation/monitoring.md).
+          METRICS_ENVIRONMENT: ${{ github.ref_name == 'release' && 'prod' || 'qa' }}
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+          GRAFANA_DB_PASSWORD: ${{ secrets.GRAFANA_DB_PASSWORD }}
+          GRAFANA_PDC_TOKEN: ${{ secrets.GRAFANA_PDC_TOKEN }}
+          GRAFANA_PDC_CLUSTER: ${{ vars.GRAFANA_PDC_CLUSTER }}
+          GRAFANA_HOSTED_ID: ${{ vars.GRAFANA_HOSTED_ID }}
         run: |
           umask 077
           {
             echo "IMAGE_TAG=${GITHUB_SHA}"
             for name in SPRING_PROFILES_ACTIVE SERVER_NAME FRONTEND_URL POSTGRES_PASSWORD JWT_SECRET \
                 GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET KAKAO_CLIENT_ID KAKAO_CLIENT_SECRET \
-                RESEND_API_KEY UNSUBSCRIBE_SIGNING_SECRET FRONTEND_BASE_URL; do
+                RESEND_API_KEY UNSUBSCRIBE_SIGNING_SECRET FRONTEND_BASE_URL \
+                METRICS_ENVIRONMENT METRICS_TOKEN GRAFANA_DB_PASSWORD \
+                GRAFANA_PDC_TOKEN GRAFANA_PDC_CLUSTER GRAFANA_HOSTED_ID; do
               # 작은따옴표로 감싸 compose가 값을 그대로 읽게 한다.
               printf "%s='%s'\n" "$name" "${!name}"
             done
@@ -135,11 +144,13 @@ jobs:
         run: |
           # 러너마다 새 SSH 키가 서비스 계정 OS Login 프로필에 등록되므로 1시간 뒤 만료되게 한다.
           ssh_opts=(--zone "$GCE_ZONE" --tunnel-through-iap --quiet --ssh-key-expire-after=1h)
-          gcloud compute ssh "$GCE_INSTANCE" "${ssh_opts[@]}" --command "mkdir -p ~/fin-be/nginx/templates"
+          gcloud compute ssh "$GCE_INSTANCE" "${ssh_opts[@]}" --command "mkdir -p ~/fin-be/nginx/templates ~/fin-be/grafana"
           gcloud compute scp "${ssh_opts[@]}" \
             deploy/docker-compose.yml deploy/.env deploy/remote-deploy.sh "$GCE_INSTANCE":~/fin-be/
           gcloud compute scp "${ssh_opts[@]}" \
             deploy/nginx/templates/default.conf.template "$GCE_INSTANCE":~/fin-be/nginx/templates/
+          gcloud compute scp "${ssh_opts[@]}" \
+            deploy/grafana/reader-grants.sql "$GCE_INSTANCE":~/fin-be/grafana/
 
       - name: Deploy
         env:

@@ -70,3 +70,22 @@ notification:
   app-base-url: ${APP_BASE_URL:http://localhost:8080}
   frontend-base-url: ${FRONTEND_BASE_URL:https://fin-qa.yuyeol3.uk}
   unsubscribe-signing-secret: ${UNSUBSCRIBE_SIGNING_SECRET:default-secret}
+
+# 운영 대시보드(Grafana)용 지표. docs/implementation/monitoring.md 참고.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+  metrics:
+    tags:
+      # 대시보드에서 환경을 고르는 라벨 (local, qa, prod)
+      environment: ${METRICS_ENVIRONMENT:local}
+    distribution:
+      # p95 계산용 구간. 전체 히스토그램은 시계열이 너무 많아 필요한 구간만 둔다.
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1s,2500ms,5s,10s
+
+monitoring:
+  # /actuator/prometheus를 읽는 Bearer 토큰. 비어 있으면 모든 요청을 거부한다.
+  metrics-token: ${METRICS_TOKEN:}
