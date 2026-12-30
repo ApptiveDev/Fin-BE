@@ -45,6 +45,7 @@ flowchart LR
 | `search` | 동적 폼, 자격 필터, 적합도·금리 계산, 추천 리스트, 상품 상세, 상품명 검색 | `/search/**` |
 | `calculator` | 예금·적금 수익률 계산기(Y4-1) | `/calculator` |
 | `myfin` | 찜해둔 Fin.(Y5-1) | `/favorites/**` |
+| `monitoring` | 운영 대시보드용 하루 단위 합계 저장 | |
 | `global` | 보안 설정, 공통 예외·에러 응답, 설정 프로퍼티, JSON 컨버터, 나이 계산 등 | |
 
 개발용 DB 초기화 도구는 별도 소스셋 `src/reset/java`(`ResetDatabase`)에 있다. [개발 가이드](development.md) 참고.
