@@ -9,6 +9,8 @@ import apptive.fin.auth.security.BusinessAuthenticationEntryPoint;
 import apptive.fin.auth.security.JwtAuthFilter;
 import apptive.fin.auth.util.JwtUtil;
 import apptive.fin.global.properties.AppProperties;
+import apptive.fin.monitoring.OperatorFailureFilter;
+import apptive.fin.monitoring.OperatorFailureRecorder;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +58,7 @@ public class SecurityConfig {
     private final AppProperties appProperties;
     private final FrontendOrigins frontendOrigins;
     private final Environment environment;
+    private final OperatorFailureRecorder operatorFailureRecorder;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
@@ -97,7 +100,8 @@ public class SecurityConfig {
                         .accessDeniedHandler(businessAccessDeniedHandler)
                 )
                 .addFilterBefore(rememberLoginOriginFilter(), OAuth2AuthorizationRequestRedirectFilter.class)
-                .addFilterBefore(new JwtAuthFilter(jwtUtil), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthFilter(jwtUtil), UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new OperatorFailureFilter(operatorFailureRecorder), JwtAuthFilter.class);
 
         return http.build();
     }

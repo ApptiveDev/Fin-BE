@@ -21,3 +21,4 @@ GRANT SELECT (id, user_id, notification_type, status, created_at) ON notificatio
 GRANT SELECT (id, setting_id, send_date, status) ON notification_schedule TO grafana_reader;
 GRANT SELECT (id, user_id, created_at) ON subscription_registration TO grafana_reader;
 GRANT SELECT ON daily_metric_snapshot TO grafana_reader;
+GRANT SELECT ON operator_request_failure TO grafana_reader;

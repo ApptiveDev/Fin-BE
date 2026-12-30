@@ -44,6 +44,17 @@
 
 이미 저장한 날짜는 다시 계산하지 않는다. 계정을 `ADMIN`으로 바꿔도 그 전 날짜의 값에는 남아 있다.
 
+## 운영진 요청 실패 로그
+
+운영진이 서비스를 쓰다 실패한 요청을 "누가 - 무슨 요청 - 실패 원인 - 에러 종류"로 남긴다. 대시보드 맨 아래 표에서 보고, 90일이 지나면 지운다.
+
+- **명단**: secret `MONITORING_OPERATORS`에 `이름:이메일,이름:이메일`로 적고 다시 배포한다. 저장소가 공개라 이메일은 코드와 문서에 적지 않는다. 비어 있으면 아무것도 기록하지 않는다.
+- **사람 확인**: 구글 로그인 이메일(`users.account_email`)이나 인증을 마친 알림 이메일(`users.email`)이 명단과 같으면 운영진으로 본다. 카카오는 로그인할 때 이메일을 받지 않으므로 알림 이메일을 인증해야 기록된다.
+- **남기는 값**: 이름, 요청 이름과 경로, 상태 코드, 에러 코드, 유저에게 보인 메시지, 예외 종류와 코드 위치. 이메일, 입력값, 쿼리 값은 남기지 않는다.
+- **안 잡히는 것**: 로그인 전이나 로그인이 만료된 요청(401)은 누구인지 알 수 없다. 서버까지 오지 못한 요청(인터넷 끊김, 화면 오류)도 남지 않는다.
+
+`OperatorFailureFilter`가 보안 필터 안에서 응답 코드 400 이상을 잡고, `OperatorFailureRecorder`가 `operator_request_failure`에 저장한다.
+
 ## 처음 설정
 
 1. Grafana Cloud에서 스택을 만들고 Connections → Private data source connect에서 네트워크와 토큰(`pdc-signing:write`)을 만든다.
@@ -60,6 +71,7 @@
 | 종류 | 이름 | 내용 |
 | --- | --- | --- |
 | secret | `METRICS_TOKEN` | 지표 주소의 토큰. `openssl rand -hex 32` |
+| secret | `MONITORING_OPERATORS` | 요청 실패를 기록할 운영진. `이름:이메일,이름:이메일` |
 | secret | `GRAFANA_DB_PASSWORD` | `grafana_reader` 비밀번호. 영문·숫자 16자 이상(`openssl rand -hex 24`) |
 | secret | `GRAFANA_PDC_TOKEN` | PDC 토큰 |
 | var | `GRAFANA_PDC_CLUSTER` | PDC 설정 화면의 `-api-fqdn`에서 `private-datasource-connect-api.`과 `.grafana.net` 사이의 값(예: `aws-ap-northeast-2-0`) |

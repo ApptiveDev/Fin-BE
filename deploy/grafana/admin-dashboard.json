@@ -1371,6 +1371,104 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "운영진 요청 실패",
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "운영진 요청 실패 로그",
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 10
+      },
+      "description": "운영진 명단(MONITORING_OPERATORS)에 있는 사람이 로그인한 상태로 보낸 요청 중 실패한 것. 최근 90일만 보관한다.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${db}"
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT to_char(occurred_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI:SS') AS \"시각\", operator_name AS \"이름\", request AS \"무슨 요청\", coalesce(reason, '원인 정보 없음') AS \"실패 원인\", CASE WHEN status >= 500 THEN '서버 오류' WHEN status = 401 THEN '로그인 필요' WHEN status = 403 THEN '권한 없음' WHEN status = 404 THEN '대상 없음' WHEN status = 409 THEN '중복·충돌' WHEN status = 429 THEN '요청 과다' ELSE '잘못된 요청' END || ' (' || concat_ws(', ', status::text, error_code) || ')' AS \"에러 종류\", exception AS \"발생 위치\" FROM operator_request_failure WHERE $__timeFilter(occurred_at) ORDER BY occurred_at DESC LIMIT 200",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${db}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "실패한 요청이 없습니다"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "시각"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "이름"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "에러 종류"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "발생 위치"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              }
+            ]
+          }
+        ]
+      },
+      "options": {}
     }
   ]
 }

@@ -89,3 +89,5 @@ management:
 monitoring:
   # /actuator/prometheus를 읽는 Bearer 토큰. 비어 있으면 모든 요청을 거부한다.
   metrics-token: ${METRICS_TOKEN:}
+  # 요청 실패를 따로 기록할 운영진. "이름:이메일,이름:이메일". 비어 있으면 기록하지 않는다.
+  operators: ${MONITORING_OPERATORS:}
