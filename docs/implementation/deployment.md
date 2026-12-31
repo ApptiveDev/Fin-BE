@@ -152,16 +152,18 @@ OS Login을 켜면 메타데이터 SSH 키로는 접속할 수 없다. 사람도
    sudo certbot certonly --standalone -d api.y-fin.com --agree-tos -m <연락 메일> --no-eff-email
    ```
 
-4. Fin-BE Environment `prod`에 위 값을 등록한다. `release` 브랜치를 만들면 첫 배포가 나간다.
-5. 첫 배포로 nginx가 뜬 뒤, 갱신을 webroot 방식으로 바꾸고 갱신되면 nginx가 인증서를 다시 읽게 한다. 갱신은 certbot 패키지의 systemd 타이머가 돌린다.
+   이어서 갱신을 webroot 방식으로 바꾼다. standalone 갱신은 nginx가 80 포트를 잡고 있으면 실패하기 때문이다. 아직 nginx가 없으므로 `/var/www/certbot`을 내보내는 임시 서버를 띄워 검증하고 내린다. 갱신은 certbot 패키지의 systemd 타이머가 돌리고, 갱신되면 nginx가 인증서를 다시 읽는다.
 
    ```bash
    sudo mkdir -p /var/www/certbot
+   sudo python3 -m http.server 80 --directory /var/www/certbot &
    sudo certbot reconfigure --cert-name api.y-fin.com --webroot -w /var/www/certbot \
      --deploy-hook "docker exec fin-nginx nginx -s reload"
-   sudo certbot renew --dry-run
+   sudo pkill -f "http.server 80"
    ```
 
+4. Fin-BE Environment `prod`에 위 값을 등록한다. `release` 브랜치를 만들면 첫 배포가 나간다.
+5. 첫 배포 뒤 `sudo certbot renew --dry-run`으로 nginx를 거치는 갱신 경로를 확인한다.
 6. 수집기도 돌리려면 Fin-API의 `prod` Environment와 `PROD_ENABLED` 변수를 설정한다.
 
 ## 롤백
