@@ -46,7 +46,7 @@
         "label": "DB",
         "type": "datasource",
         "query": "grafana-postgresql-datasource",
-        "regex": "/^fin-db-/",
+        "regex": "/^fin-db-$env$/",
         "refresh": 1,
         "hide": 0,
         "current": {},

@@ -72,9 +72,9 @@ secret `MONITORING_OPERATORS` 명단에 있는 사람이 가입하면 집계에�
 3. PostgreSQL 데이터 소스를 만든다. 이름 `fin-db-qa`, 호스트 `postgres:5432`, DB `database`, 사용자 `grafana_reader`, TLS 끔(PDC가 암호화한다), Private data source connect에서 1의 네트워크 선택.
 4. Connections → Metrics Endpoint에 `https://<SERVER_NAME>/actuator/prometheus`를 등록한다. 인증은 Bearer, 값은 `METRICS_TOKEN`, 간격은 1분.
 5. Synthetic Monitoring에 HTTP 확인을 만든다. Job name `fin-api-qa`, 주소 `https://<SERVER_NAME>/api/categories`, 위치 1곳, 간격 1분. 월 약 43,200회로 무료 한도(10만 회) 안이다.
-6. Dashboards → Import에 `admin-dashboard.json`을 올리고, 위쪽에서 DB와 지표를 고른 뒤 저장한다.
+6. Dashboards → Import에 `admin-dashboard.json`을 올리고, 위쪽에서 환경과 지표를 고른 뒤 저장한다.
 
-데이터 소스 이름은 `fin-db-`로 시작해야 선택 목록에 나온다.
+데이터 소스 이름은 `fin-db-qa`, `fin-db-prod`로 정확히 맞춘다. 대시보드에서 환경을 바꾸면 그 이름의 DB가 자동으로 선택된다.
 
 ### GitHub Environment 값
 
@@ -89,12 +89,31 @@ secret `MONITORING_OPERATORS` 명단에 있는 사람이 가입하면 집계에�
 
 등록하지 않은 값의 기능만 꺼지고 배포는 그대로 된다.
 
+## 정식 서버 연결
+
+코드와 대시보드는 고치지 않는다. 값을 등록하고 Grafana에 정식 서버를 한 번 더 연결하면 된다.
+
+1. Environment `prod`에 위 표의 값을 등록한다. `GRAFANA_DB_PASSWORD`와 `METRICS_TOKEN`은 QA와 다른 값을 쓴다. `GRAFANA_PDC_CLUSTER`, `GRAFANA_HOSTED_ID`는 같은 Grafana 스택이면 QA와 같다. PDC는 정식 서버용 네트워크를 새로 만들어 그 토큰을 `GRAFANA_PDC_TOKEN`에 넣는다. 네트워크를 같이 쓰면 두 서버의 DB 주소가 모두 `postgres:5432`라 어느 DB에 연결될지 알 수 없다.
+2. `release`에 배포한다. 값은 배포할 때 서버로 전달된다.
+3. [처음 설정](#처음-설정)의 3~5를 아래 값으로 한 번 더 한다.
+
+| 항목 | QA | 정식 |
+| --- | --- | --- |
+| DB 데이터 소스 이름 | `fin-db-qa` | `fin-db-prod` |
+| PDC 네트워크 | QA용 | 정식용 |
+| 지표 주소 | `https://<QA SERVER_NAME>/actuator/prometheus` | `https://api.y-fin.com/actuator/prometheus` |
+| 서버 확인 Job name | `fin-api-qa` | `fin-api-prod` |
+| 서버 확인 주소 | `https://<QA SERVER_NAME>/api/categories` | `https://api.y-fin.com/api/categories` |
+
+4. 대시보드 위쪽의 환경을 `운영`으로 바꾼다. DB, 지표, 서버 상태가 함께 바뀐다.
+
+prod의 `postgres` 서비스는 Cloud SQL Auth Proxy라 `psql`이 없다. 그래서 `remote-deploy.sh`가 `docker-compose.prod.yml`의 `psql` 컨테이너를 잠깐 띄워 `reader-grants.sql`을 적용한다.
+
 ## 비고
 
 - **지금은 QA 서버 기준이다.** 정식 서버에서도 팀원이 빠지려면 `prod` Environment에 `MONITORING_OPERATORS`를 따로 등록한다.
 - **1/1 전환 뒤 집계 기준**: 정식 서버의 데이터만 새로 집계하고, QA의 지난 데이터는 옮기지 않는다. 팀원 계정은 명단으로 뺀다(추천 실행과 서버 지표에는 포함된다). QA DB를 정식 서버로 이어 쓰게 되면 `daily_metric_snapshot`을 포함해 지울 데이터를 먼저 정하고 백업한 뒤 지운다.
-- **정식 서버로 옮길 때**: `prod` Environment에 위 값을 새로 등록해 배포하고, 3~5를 `fin-db-prod`, `fin-api-prod`로 한 번 더 만든다. 대시보드는 고치지 않고 위쪽에서 환경을 `운영`, DB를 `fin-db-prod`로 바꿔 본다.
-  - prod의 `postgres` 서비스는 Cloud SQL Auth Proxy라 `psql`이 없다. 지금 `remote-deploy.sh`는 `postgres` 컨테이너 안에서 `reader-grants.sql`을 적용하므로 prod에서 `GRAFANA_DB_PASSWORD`를 등록하면 이 단계가 경고로 실패한다. prod에 붙이기 전에 적용 방식을 바꾼다. PDC의 호스트(`postgres:5432`)는 Proxy가 같은 이름으로 받으므로 그대로 쓴다.
+- **정식 서버로 옮길 때**: 위의 [정식 서버 연결](#정식-서버-연결)을 따른다.
 - **PDC 토큰 교체**: 지금 토큰은 QA용 임시 토큰이다. 정식 배포 전에 새로 발급해 등록하고, 이전 토큰은 Grafana Cloud Access Policies에서 삭제한다.
 - **무료 플랜 한도**: 지표는 14일만 보관하고 활성 사용자는 3명까지다(2026-12 확인). DB에서 읽는 값은 기간 제한이 없다.
 - **서버 메모리**: `pdc-agent`는 최대 96MB로 묶었다. 1GB 서버에서 실제 사용량은 아직 재지 않았으니 처음 띄운 뒤 `sudo docker stats`로 확인한다.

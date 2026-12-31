@@ -21,6 +21,17 @@ env_value() {
   sed -n "s/^$1='\\(.*\\)'$/\\1/p" .env
 }
 
+# 표준 입력의 SQL을 앱 DB 계정으로 실행한다.
+run_sql() {
+  local options=(-q -v ON_ERROR_STOP=1 --single-transaction)
+  if [ -n "$(env_value CLOUD_SQL_INSTANCE)" ]; then
+    # prod의 postgres 서비스는 Cloud SQL Auth Proxy라 psql이 없다. 접속 정보는 psql 서비스의 환경변수에 있다.
+    sudo docker compose run --rm -T --no-deps psql "${options[@]}"
+  else
+    sudo docker compose exec -T postgres psql "${options[@]}" -U user -d database
+  fi
+}
+
 # 운영 대시보드(Grafana)용 읽기 전용 DB 계정과 PDC. 값이 등록되지 않은 환경에서는 건너뛴다.
 setup_grafana() {
   local password
@@ -34,8 +45,7 @@ setup_grafana() {
     {
       cat grafana/reader-grants.sql
       echo "ALTER ROLE grafana_reader LOGIN PASSWORD '$password';"
-    } | sudo docker compose exec -T postgres \
-      psql -q -v ON_ERROR_STOP=1 --single-transaction -U user -d database || return 1
+    } | run_sql || return 1
   fi
   if [ -n "$(env_value GRAFANA_PDC_TOKEN)" ] && [ -n "$(env_value GRAFANA_PDC_CLUSTER)" ] \
       && [ -n "$(env_value GRAFANA_HOSTED_ID)" ]; then
