@@ -126,7 +126,30 @@ jobs:
           GRAFANA_PDC_TOKEN: ${{ secrets.GRAFANA_PDC_TOKEN }}
           GRAFANA_PDC_CLUSTER: ${{ vars.GRAFANA_PDC_CLUSTER }}
           GRAFANA_HOSTED_ID: ${{ vars.GRAFANA_HOSTED_ID }}
+          # 비우면 docker-compose.yml의 기본값을 쓴다.
+          POSTGRES_USER: ${{ vars.POSTGRES_USER }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          EMAIL_LOGO_URL: ${{ vars.EMAIL_LOGO_URL }}
+          # prod는 Cloud SQL Auth Proxy로 DB에 붙는다(deploy/docker-compose.prod.yml).
+          CLOUD_SQL_INSTANCE: ${{ vars.CLOUD_SQL_INSTANCE }}
+          COMPOSE_FILE: ${{ github.ref_name == 'release' && 'docker-compose.yml:docker-compose.prod.yml' || 'docker-compose.yml' }}
         run: |
+          # 빈 값은 앱이 떠도 로그인, 메일, DB 연결이 깨지므로 서버를 건드리기 전에 멈춘다.
+          required=(SERVER_NAME FRONTEND_URL FRONTEND_BASE_URL POSTGRES_PASSWORD JWT_SECRET \
+            GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET KAKAO_CLIENT_ID KAKAO_CLIENT_SECRET \
+            RESEND_API_KEY UNSUBSCRIBE_SIGNING_SECRET)
+          if [ "$GITHUB_REF_NAME" = release ]; then
+            required+=(POSTGRES_USER CLOUD_SQL_INSTANCE)
+          fi
+          missing=()
+          for name in "${required[@]}"; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::GitHub Environment에 값이 없습니다: ${missing[*]}"
+            exit 1
+          fi
+
           umask 077
           {
             echo "IMAGE_TAG=${GITHUB_SHA}"
@@ -134,7 +157,8 @@ jobs:
                 GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET KAKAO_CLIENT_ID KAKAO_CLIENT_SECRET \
                 RESEND_API_KEY UNSUBSCRIBE_SIGNING_SECRET FRONTEND_BASE_URL \
                 METRICS_ENVIRONMENT METRICS_TOKEN GRAFANA_DB_PASSWORD \
-                GRAFANA_PDC_TOKEN GRAFANA_PDC_CLUSTER GRAFANA_HOSTED_ID; do
+                GRAFANA_PDC_TOKEN GRAFANA_PDC_CLUSTER GRAFANA_HOSTED_ID \
+                POSTGRES_USER MAIL_FROM EMAIL_LOGO_URL CLOUD_SQL_INSTANCE COMPOSE_FILE; do
               # 작은따옴표로 감싸 compose가 값을 그대로 읽게 한다.
               printf "%s='%s'\n" "$name" "${!name}"
             done
@@ -146,7 +170,8 @@ jobs:
           ssh_opts=(--zone "$GCE_ZONE" --tunnel-through-iap --quiet --ssh-key-expire-after=1h)
           gcloud compute ssh "$GCE_INSTANCE" "${ssh_opts[@]}" --command "mkdir -p ~/fin-be/nginx/templates ~/fin-be/grafana"
           gcloud compute scp "${ssh_opts[@]}" \
-            deploy/docker-compose.yml deploy/.env deploy/remote-deploy.sh "$GCE_INSTANCE":~/fin-be/
+            deploy/docker-compose.yml deploy/docker-compose.prod.yml deploy/.env deploy/remote-deploy.sh \
+            "$GCE_INSTANCE":~/fin-be/
           gcloud compute scp "${ssh_opts[@]}" \
             deploy/nginx/templates/default.conf.template "$GCE_INSTANCE":~/fin-be/nginx/templates/
           gcloud compute scp "${ssh_opts[@]}" \
