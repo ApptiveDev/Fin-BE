@@ -18,17 +18,17 @@ public class DailyMetricSnapshotScheduler {
                 joined_product_count, unsubscribed_user_count, joinable_product_count, recorded_at)
             SELECT
                 (now() AT TIME ZONE 'Asia/Seoul')::date,
-                (SELECT count(*) FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN')),
-                (SELECT count(*) FROM my_fin f JOIN users u ON u.id = f.user_id WHERE u.user_role <> 'ADMIN'),
+                (SELECT count(*) FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND NOT is_team_member),
+                (SELECT count(*) FROM my_fin f JOIN users u ON u.id = f.user_id WHERE u.user_role <> 'ADMIN' AND NOT u.is_team_member),
                 (SELECT count(*) FROM notification_setting s JOIN users u ON u.id = s.user_id
-                 WHERE u.user_role <> 'ADMIN' AND s.status = 'ACTIVE'
+                 WHERE u.user_role <> 'ADMIN' AND NOT u.is_team_member AND s.status = 'ACTIVE'
                    AND EXISTS (SELECT 1 FROM notification_schedule ns
                                WHERE ns.setting_id = s.id
                                  AND ns.status IN ('SCHEDULED', 'SENDING')
                                  AND ns.send_date >= (now() AT TIME ZONE 'Asia/Seoul')::date)),
                 (SELECT count(*) FROM subscription_registration r JOIN users u ON u.id = r.user_id
-                 WHERE u.user_role <> 'ADMIN'),
-                (SELECT count(*) FROM users u WHERE u.user_role <> 'ADMIN'
+                 WHERE u.user_role <> 'ADMIN' AND NOT u.is_team_member),
+                (SELECT count(*) FROM users u WHERE u.user_role <> 'ADMIN' AND NOT u.is_team_member
                    AND EXISTS (SELECT 1 FROM notification_global g WHERE g.email = u.email AND NOT g.enabled)),
                 (SELECT count(*) FROM product p
                  WHERE EXISTS (SELECT 1 FROM product_properties pp WHERE pp.product_id = p.id AND pp.is_joinable)),
@@ -43,10 +43,12 @@ public class DailyMetricSnapshotScheduler {
                 recorded_at = EXCLUDED.recorded_at
             """;
 
+    private final TeamMemberMarker teamMemberMarker;
     private final JdbcTemplate jdbcTemplate;
 
     @Scheduled(cron = "0 55 * * * *", zone = "Asia/Seoul")
     public void recordToday() {
+        teamMemberMarker.mark();
         jdbcTemplate.update(RECORD_TODAY);
     }
 }

@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 // 운영진 명단(MONITORING_OPERATORS, "이름:이메일,이름:이메일"). 저장소가 공개라 이메일은 코드에 두지 않는다.
 @Slf4j
@@ -40,6 +41,10 @@ public class OperatorDirectory {
                 .map(nameByEmail::get)
                 .filter(Objects::nonNull)
                 .findFirst();
+    }
+
+    Set<String> emails() {
+        return nameByEmail.keySet();
     }
 
     static Map<String, String> parse(String operators) {
