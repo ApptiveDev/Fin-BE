@@ -11,7 +11,7 @@
 2. `build`: `bootJar` → `ghcr.io/apptivedev/fin-be:<커밋 SHA>` 이미지 푸시.
 3. `deploy`: GCP에 OIDC로 인증하고, IAP 터널 SSH로 서버 `~/fin-be/`에 `deploy/` 파일과 `.env`를 복사한 뒤 `deploy/remote-deploy.sh`를 실행한다. nginx를 거쳐 `GET /api/categories`가 응답해야 성공이다.
 
-운영 배포는 `main` → `release` PR로 한다. `release` 룰셋은 merge commit만 허용한다(`main`은 squash만). squash로 합치면 `release`에 `main`에 없는 커밋이 생겨 다음 PR부터 같은 변경이 다시 보이고 충돌하기 때문이다. `release`에만 있는 커밋은 만들지 않는다. 핫픽스도 `main`에 먼저 머지한 뒤 같은 방식으로 올린다. Fin-API도 같은 규칙이다.
+운영 배포는 `main` → `release` PR로 한다. `release` 룰셋은 merge commit만 허용한다(`main`은 squash만). squash로 합치면 `release`에 `main`에 없는 커밋이 생겨 다음 PR부터 같은 변경이 다시 보이고 충돌하기 때문이다. `release`에만 있는 커밋은 만들지 않는다. 핫픽스도 `main`에 먼저 머지한 뒤 같은 방식으로 올린다. Fin-API도 같은 규칙이다. Fin-BE `release` 룰셋의 필수 체크(`Unit and integration tests`)는 PR에서만 돌므로, 브랜치를 처음 만들 때는 적용하지 않는다(`do_not_enforce_on_create`).
 
 `docs/**`, `*.md`만 바뀐 push는 배포하지 않는다. 배포 파일을 바꾸는 PR에서는 이미지 빌드까지만 돈다. 수동 실행(`workflow_dispatch`)도 `main`·`release`에서만 배포한다.
 
@@ -162,7 +162,7 @@ OS Login을 켜면 메타데이터 SSH 키로는 접속할 수 없다. 사람도
    sudo pkill -f "http.server 80"
    ```
 
-4. Fin-BE Environment `prod`에 위 값을 등록한다. `release` 브랜치를 만들면 첫 배포가 나간다.
+4. Fin-BE Environment `prod`에 위 값을 등록하고 `main`의 커밋으로 `release` 브랜치를 만든다. 브랜치 생성 push로는 배포가 돌지 않았다(2026-12-31 첫 배포. `main`과 바뀐 파일이 없어 `paths-ignore`에 걸린 것으로 보인다). Actions에서 `Deploy`를 `release`로 수동 실행(`gh workflow run deploy.yml --ref release`)해 첫 배포를 낸다. Flyway가 빈 Cloud SQL에 스키마와 기준 데이터를 만든다.
 5. 첫 배포 뒤 `sudo certbot renew --dry-run`으로 nginx를 거치는 갱신 경로를 확인한다.
 6. 수집기도 돌리려면 Fin-API의 `prod` Environment와 `PROD_ENABLED` 변수를 설정한다. 수집 계정 `fin_collector`는 테이블 소유자가 아니라서 첫 배포로 테이블이 생긴 뒤 `deploy/collector-grants.sql`을 `fin_backend`로 적용해야 한다. 수집기가 쓰는 테이블만 열고 회원, 찜, 알림 테이블은 열지 않는다. 수집기가 쓰는 테이블이 바뀌면 파일을 고쳐 다시 적용한다. 서버에서는 Proxy가 연 `127.0.0.1:5678`로 붙는다.
 
