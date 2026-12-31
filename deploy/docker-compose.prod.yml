@@ -1,0 +1,16 @@
+# 운영(prod) 서버에서 docker-compose.yml 위에 덮어쓴다. deploy.yml이 .env의 COMPOSE_FILE로 두 파일을 함께 쓰게 한다.
+# DB는 Cloud SQL이다. postgres 컨테이너 대신 Cloud SQL Auth Proxy를 같은 서비스 이름으로 띄워서
+# backend(postgres:5432), 수집기 터널(127.0.0.1:5678), pdc-agent가 dev와 같은 주소로 DB에 닿게 한다.
+services:
+  postgres:
+    # 버전을 고정해 업데이트를 PR로 올린다. 새 태그는 up이 없는 이미지로 보고 받는다.
+    image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.4
+    container_name: fin-cloudsql-proxy
+    # VM 서비스 계정(roles/cloudsql.client)으로 인증하고 VPC 내부 IP로만 연결한다.
+    command:
+      - --private-ip
+      - --address=0.0.0.0
+      - --port=5432
+      - ${CLOUD_SQL_INSTANCE}
+    environment: !reset {}
+    volumes: !reset []

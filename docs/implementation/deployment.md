@@ -3,13 +3,15 @@
 | 브랜치 | 환경 | 서버 | Spring 프로필 |
 | --- | --- | --- | --- |
 | `main` | dev | GCP `login-test-488917` / `fin-be-tests` (`test-fin.duckdns.org`) | `dev,server` (Swagger 켜짐) |
-| `release` | prod | 미정 | `server` |
+| `release` | prod | GCP `y-fin-prod` / `fin-api` (`api.y-fin.com`), DB는 Cloud SQL | `server` |
 
 `main`이나 `release`에 push되면 `.github/workflows/deploy.yml`이 돈다.
 
 1. `ci`: `backend-ci.yml`(test, integrationTest)을 호출한다. 실패하면 여기서 멈춘다.
 2. `build`: `bootJar` → `ghcr.io/apptivedev/fin-be:<커밋 SHA>` 이미지 푸시.
 3. `deploy`: GCP에 OIDC로 인증하고, IAP 터널 SSH로 서버 `~/fin-be/`에 `deploy/` 파일과 `.env`를 복사한 뒤 `deploy/remote-deploy.sh`를 실행한다. nginx를 거쳐 `GET /api/categories`가 응답해야 성공이다.
+
+운영 배포는 `main` → `release` PR로 한다. `release` 룰셋은 merge commit만 허용한다(`main`은 squash만). squash로 합치면 `release`에 `main`에 없는 커밋이 생겨 다음 PR부터 같은 변경이 다시 보이고 충돌하기 때문이다. `release`에만 있는 커밋은 만들지 않는다. 핫픽스도 `main`에 먼저 머지한 뒤 같은 방식으로 올린다. Fin-API도 같은 규칙이다.
 
 `docs/**`, `*.md`만 바뀐 push는 배포하지 않는다. 배포 파일을 바꾸는 PR에서는 이미지 빌드까지만 돈다. 수동 실행(`workflow_dispatch`)도 `main`·`release`에서만 배포한다.
 
@@ -21,6 +23,11 @@
 - `backend`: 위 이미지. Flyway가 기동 때 마이그레이션을 적용한다. 배포 때 DB를 초기화하지 않는다.
 - `pdc-agent`: Grafana Cloud가 DB를 조회하는 통로. 토큰이 등록된 환경에서만 뜬다([운영 대시보드](monitoring.md)).
 - `postgres`: 볼륨 `fin-be_postgres_data`. 포트는 서버 로컬(`127.0.0.1:5678`)에만 열고, 수집기(Fin-API)는 IAP SSH 터널로 접근한다.
+
+prod는 `deploy/docker-compose.prod.yml`을 위에 덮어쓴다. 워크플로가 `.env`에 `COMPOSE_FILE`을 적으므로 서버에서 `docker compose` 명령을 그대로 쳐도 같은 구성이 쓰인다.
+
+- `postgres`: DB 컨테이너 대신 Cloud SQL Auth Proxy(`fin-cloudsql-proxy`)를 같은 서비스 이름으로 띄운다. backend(`postgres:5432`), 수집기 터널(`127.0.0.1:5678`), `pdc-agent`가 dev와 같은 주소로 Cloud SQL에 닿는다. VM 서비스 계정으로 인증하고 VPC 내부 IP로만 연결한다.
+- 인프라(VPC, VM, Cloud SQL, 서비스 계정, WIF)는 [Fin-Infra](https://github.com/ApptiveDev/Fin-Infra)의 Terraform이 관리한다.
 
 컨테이너 로그는 컨테이너당 10MB × 3개까지만 남긴다. 배포가 성공하면 실행 중인 컨테이너가 쓰지 않는 이미지를 지운다(SHA 이미지가 배포마다 약 200MB씩 쌓이기 때문).
 
@@ -76,6 +83,11 @@ Fin-BE 레포의 Environment `dev`, `prod`에 둔다.
 | secret | `JWT_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `KAKAO_CLIENT_ID/SECRET` | 앱 시크릿 |
 | secret | `RESEND_API_KEY` | Resend 메일 발송 키. Environment마다 따로 발급 |
 | secret | `UNSUBSCRIBE_SIGNING_SECRET` | 수신거부 링크 서명 키(`openssl rand -base64 32`). Environment마다 다른 값 |
+| var | `POSTGRES_USER` | DB 사용자. 없으면 `user`(dev). prod는 `fin_backend` |
+| var | `CLOUD_SQL_INSTANCE` | prod만. Cloud SQL 연결 이름(`<프로젝트>:<리전>:<인스턴스>`, Fin-Infra의 `sql_connection_name`) |
+| var | `MAIL_FROM`, `EMAIL_LOGO_URL` | 메일 발신자와 로고 주소. 없으면 `application.yml`과 같은 기본값. prod 로고는 `https://www.y-fin.com/email/logo.png` |
+
+배포 job은 `.env`를 쓰기 전에 필수 값(도메인, 프론트 주소, DB 비밀번호, JWT, OAuth, 메일 셋, prod는 `POSTGRES_USER`와 `CLOUD_SQL_INSTANCE`까지)이 비었는지 확인하고, 비었으면 서버를 건드리지 않고 실패한다.
 
 운영 대시보드용 값(`METRICS_TOKEN`, `GRAFANA_*`)은 [운영 대시보드](monitoring.md#github-environment-값)에 따로 적었다. 없어도 배포된다.
 
@@ -130,12 +142,29 @@ OS Login을 켜면 메타데이터 SSH 키로는 접속할 수 없다. 사람도
 
 ## 새 서버 준비 (prod)
 
-Cloud SQL을 사용하는 첫 운영 배포는 [운영 배포 계획](prod-deployment-plan.md)의 준비 작업과 전환 순서를 먼저 확인한다. 아래는 현재 Compose 기준의 절차다.
+전환 순서는 [운영 배포 계획](prod-deployment-plan.md)을 따른다.
 
-1. VM 생성(Docker, compose 플러그인 설치), 방화벽 80/443, 위 OS Login·IAP 설정.
-2. 도메인 연결 후 certbot으로 `/etc/letsencrypt/live/<도메인>/` 인증서 발급(80 포트를 쓰므로 nginx 컨테이너가 뜨기 전에). 갱신 시에는 `docker restart fin-nginx`.
-3. Fin-BE Environment `prod`에 위 값 등록. `release` 브랜치를 만들면 첫 배포가 나간다.
-4. 수집기도 돌리려면 Fin-API의 `prod` Environment와 `PROD_ENABLED` 변수를 설정한다.
+1. 인프라: Fin-Infra의 Terraform으로 만든다. VM에는 Docker, Compose, certbot이 `startup.sh`로 설치된다. 방화벽(80·443, 22는 IAP 대역만), OS Login, 배포 계정(`github-deploy`) 권한도 Terraform에 있다.
+2. DB 계정: Cloud SQL에 `fin_backend`를 만들고(비밀번호는 state에 남지 않게 Terraform 밖에서) Environment `prod`의 `POSTGRES_PASSWORD`에 넣는다.
+3. 인증서: DNS가 VM 고정 IP를 가리키는지 확인한 뒤, nginx가 뜨기 전에 80 포트로 처음 발급한다.
+
+   ```bash
+   sudo certbot certonly --standalone -d api.y-fin.com --agree-tos -m <연락 메일> --no-eff-email
+   ```
+
+   이어서 갱신을 webroot 방식으로 바꾼다. standalone 갱신은 nginx가 80 포트를 잡고 있으면 실패하기 때문이다. 아직 nginx가 없으므로 `/var/www/certbot`을 내보내는 임시 서버를 띄워 검증하고 내린다. 갱신은 certbot 패키지의 systemd 타이머가 돌리고, 갱신되면 nginx가 인증서를 다시 읽는다.
+
+   ```bash
+   sudo mkdir -p /var/www/certbot
+   sudo python3 -m http.server 80 --directory /var/www/certbot &
+   sudo certbot reconfigure --cert-name api.y-fin.com --webroot -w /var/www/certbot \
+     --deploy-hook "docker exec fin-nginx nginx -s reload"
+   sudo pkill -f "http.server 80"
+   ```
+
+4. Fin-BE Environment `prod`에 위 값을 등록한다. `release` 브랜치를 만들면 첫 배포가 나간다.
+5. 첫 배포 뒤 `sudo certbot renew --dry-run`으로 nginx를 거치는 갱신 경로를 확인한다.
+6. 수집기도 돌리려면 Fin-API의 `prod` Environment와 `PROD_ENABLED` 변수를 설정한다.
 
 ## 롤백
 
