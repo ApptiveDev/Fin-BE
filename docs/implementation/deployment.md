@@ -11,6 +11,8 @@
 2. `build`: `bootJar` → `ghcr.io/apptivedev/fin-be:<커밋 SHA>` 이미지 푸시.
 3. `deploy`: GCP에 OIDC로 인증하고, IAP 터널 SSH로 서버 `~/fin-be/`에 `deploy/` 파일과 `.env`를 복사한 뒤 `deploy/remote-deploy.sh`를 실행한다. nginx를 거쳐 `GET /api/categories`가 응답해야 성공이다.
 
+운영 배포는 `main` → `release` PR로 한다. `release` 룰셋은 merge commit만 허용한다(`main`은 squash만). squash로 합치면 `release`에 `main`에 없는 커밋이 생겨 다음 PR부터 같은 변경이 다시 보이고 충돌하기 때문이다. `release`에만 있는 커밋은 만들지 않는다. 핫픽스도 `main`에 먼저 머지한 뒤 같은 방식으로 올린다. Fin-API도 같은 규칙이다.
+
 `docs/**`, `*.md`만 바뀐 push는 배포하지 않는다. 배포 파일을 바꾸는 PR에서는 이미지 빌드까지만 돈다. 수동 실행(`workflow_dispatch`)도 `main`·`release`에서만 배포한다.
 
 ## 서버 구성
