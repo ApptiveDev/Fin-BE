@@ -4,6 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "monitoring")
 public record MonitoringProperties(
-        String metricsToken
+        String metricsToken,
+        String operators
 ) {
 }

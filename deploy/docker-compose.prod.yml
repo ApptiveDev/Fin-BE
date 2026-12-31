@@ -14,3 +14,14 @@ services:
       - ${CLOUD_SQL_INSTANCE}
     environment: !reset {}
     volumes: !reset []
+
+  # 배포 때 remote-deploy.sh가 Grafana 읽기 계정을 만들 때만 잠깐 띄운다. Proxy 이미지에는 psql이 없다.
+  psql:
+    image: postgres:16.16-alpine
+    profiles: ["tools"]
+    entrypoint: ["psql"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: database
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}

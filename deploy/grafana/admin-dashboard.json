@@ -46,7 +46,7 @@
         "label": "DB",
         "type": "datasource",
         "query": "grafana-postgresql-datasource",
-        "regex": "/^fin-db-/",
+        "regex": "/^fin-db-$env$/",
         "refresh": 1,
         "hide": 0,
         "current": {},
@@ -116,14 +116,14 @@
         "w": 6,
         "h": 4
       },
-      "description": "오늘 0시(한국 시간) 이후 처음 로그인하고 필수 약관에 동의한 회원 수. 팀원과 테스트 계정(ADMIN)은 뺀다.",
+      "description": "오늘 0시(한국 시간) 이후 처음 로그인하고 필수 약관에 동의한 회원 수. 팀원과 테스트 계정은 뺀다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'",
+          "rawSql": "SELECT count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND NOT is_team_member AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
@@ -168,14 +168,14 @@
         "w": 6,
         "h": 4
       },
-      "description": "필수 약관에 동의한 회원 수. 탈퇴한 회원과 팀원·테스트 계정(ADMIN)은 빠진다.",
+      "description": "필수 약관에 동의한 회원 수. 탈퇴한 회원과 팀원·테스트 계정은 빠진다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN')",
+          "rawSql": "SELECT count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND NOT is_team_member",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
@@ -383,14 +383,14 @@
         "w": 16,
         "h": 8
       },
-      "description": "가입일은 처음 로그인한 날 기준. 필수 약관에 동의한 회원만 세고 팀원·테스트 계정(ADMIN)은 뺀다.",
+      "description": "가입일은 처음 로그인한 날 기준. 필수 약관에 동의한 회원만 세고 팀원·테스트 계정은 뺀다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT time, metric, sum(value)::bigint AS value FROM (SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, provider AS metric, count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT d AT TIME ZONE 'Asia/Seoul' AS time, m AS metric, 0 AS value FROM generate_series(date_trunc('${unit}', $__timeFrom()::timestamptz AT TIME ZONE 'Asia/Seoul'), LEAST($__timeTo()::timestamptz, now()) AT TIME ZONE 'Asia/Seoul', interval '1 ${unit}') d, unnest(ARRAY['google', 'kakao']) m) t GROUP BY 1, 2 ORDER BY 1",
+          "rawSql": "SELECT time, metric, sum(value)::bigint AS value FROM (SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, provider AS metric, count(*) AS value FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND NOT is_team_member AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT d AT TIME ZONE 'Asia/Seoul' AS time, m AS metric, 0 AS value FROM generate_series(date_trunc('${unit}', $__timeFrom()::timestamptz AT TIME ZONE 'Asia/Seoul'), LEAST($__timeTo()::timestamptz, now()) AT TIME ZONE 'Asia/Seoul', interval '1 ${unit}') d, unnest(ARRAY['google', 'kakao']) m) t GROUP BY 1, 2 ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
@@ -479,14 +479,14 @@
         "w": 8,
         "h": 8
       },
-      "description": "현재 회원 기준. 팀원·테스트 계정(ADMIN)은 뺀다.",
+      "description": "현재 회원 기준. 팀원·테스트 계정은 뺀다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT CASE provider WHEN 'google' THEN '구글' WHEN 'kakao' THEN '카카오' ELSE provider END AS \"로그인 방식\", count(*) AS \"회원 수\" FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') GROUP BY 1 ORDER BY 2 DESC",
+          "rawSql": "SELECT CASE provider WHEN 'google' THEN '구글' WHEN 'kakao' THEN '카카오' ELSE provider END AS \"로그인 방식\", count(*) AS \"회원 수\" FROM users WHERE user_role NOT IN ('BEFORE_AGREED', 'ADMIN') AND NOT is_team_member GROUP BY 1 ORDER BY 2 DESC",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
@@ -598,14 +598,14 @@
         "w": 6,
         "h": 4
       },
-      "description": "찜 해제한 건과 팀원·테스트 계정(ADMIN)은 빠진다. 같은 상품도 옵션이 다르면 따로 센다.",
+      "description": "찜 해제한 건과 팀원·테스트 계정은 빠진다. 같은 상품도 옵션이 다르면 따로 센다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT count(*) AS value FROM my_fin WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN')",
+          "rawSql": "SELECT count(*) AS value FROM my_fin WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN' OR is_team_member)",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
@@ -650,14 +650,14 @@
         "w": 6,
         "h": 4
       },
-      "description": "켜져 있고 오늘을 포함해 앞으로 보낼 일정이 남은 알림 수. 가입 상품을 등록하면 자동으로 생기는 만기 알림을 포함하고, 팀원·테스트 계정(ADMIN)은 뺀다.",
+      "description": "켜져 있고 오늘을 포함해 앞으로 보낼 일정이 남은 알림 수. 가입 상품을 등록하면 자동으로 생기는 만기 알림을 포함하고, 팀원·테스트 계정은 뺀다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT count(*) AS value FROM notification_setting WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND status = 'ACTIVE' AND EXISTS (SELECT 1 FROM notification_schedule ns WHERE ns.setting_id = notification_setting.id AND ns.status IN ('SCHEDULED', 'SENDING') AND ns.send_date >= (now() AT TIME ZONE 'Asia/Seoul')::date)",
+          "rawSql": "SELECT count(*) AS value FROM notification_setting WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN' OR is_team_member) AND status = 'ACTIVE' AND EXISTS (SELECT 1 FROM notification_schedule ns WHERE ns.setting_id = notification_setting.id AND ns.status IN ('SCHEDULED', 'SENDING') AND ns.send_date >= (now() AT TIME ZONE 'Asia/Seoul')::date)",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
@@ -702,14 +702,14 @@
         "w": 6,
         "h": 4
       },
-      "description": "유저가 등록한 가입 상품 수. 삭제한 건과 팀원·테스트 계정(ADMIN)은 빠진다.",
+      "description": "유저가 등록한 가입 상품 수. 삭제한 건과 팀원·테스트 계정은 빠진다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT count(*) AS value FROM subscription_registration WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN')",
+          "rawSql": "SELECT count(*) AS value FROM subscription_registration WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN' OR is_team_member)",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
@@ -815,14 +815,14 @@
         "w": 12,
         "h": 8
       },
-      "description": "만든 날 기준이며 지금 남아 있는 것만 센다. 나중에 해제하거나 지우면 지난 날짜의 수도 줄어든다. 알림은 발송이 끝난 것도 센다. 팀원·테스트 계정(ADMIN)은 뺀다.",
+      "description": "만든 날 기준이며 지금 남아 있는 것만 센다. 나중에 해제하거나 지우면 지난 날짜의 수도 줄어든다. 알림은 발송이 끝난 것도 센다. 팀원·테스트 계정은 뺀다.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${db}"
       },
       "targets": [
         {
-          "rawSql": "SELECT time, metric, sum(value)::bigint AS value FROM (SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '찜' AS metric, count(*) AS value FROM my_fin WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '가입 상품' AS metric, count(*) AS value FROM subscription_registration WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, CASE notification_type WHEN 'DEADLINE' THEN '마감 알림' WHEN 'START' THEN '시작 알림' WHEN 'MATURITY' THEN '만기 알림' ELSE notification_type END AS metric, count(*) AS value FROM notification_setting WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN') AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT d AT TIME ZONE 'Asia/Seoul' AS time, m AS metric, 0 AS value FROM generate_series(date_trunc('${unit}', $__timeFrom()::timestamptz AT TIME ZONE 'Asia/Seoul'), LEAST($__timeTo()::timestamptz, now()) AT TIME ZONE 'Asia/Seoul', interval '1 ${unit}') d, unnest(ARRAY['찜', '가입 상품', '마감 알림', '시작 알림', '만기 알림']) m) t GROUP BY 1, 2 ORDER BY 1",
+          "rawSql": "SELECT time, metric, sum(value)::bigint AS value FROM (SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '찜' AS metric, count(*) AS value FROM my_fin WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN' OR is_team_member) AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, '가입 상품' AS metric, count(*) AS value FROM subscription_registration WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN' OR is_team_member) AND $__timeFilter(created_at) GROUP BY 1 UNION ALL SELECT date_trunc('${unit}', created_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' AS time, CASE notification_type WHEN 'DEADLINE' THEN '마감 알림' WHEN 'START' THEN '시작 알림' WHEN 'MATURITY' THEN '만기 알림' ELSE notification_type END AS metric, count(*) AS value FROM notification_setting WHERE user_id NOT IN (SELECT id FROM users WHERE user_role = 'ADMIN' OR is_team_member) AND $__timeFilter(created_at) GROUP BY 1, 2 UNION ALL SELECT d AT TIME ZONE 'Asia/Seoul' AS time, m AS metric, 0 AS value FROM generate_series(date_trunc('${unit}', $__timeFrom()::timestamptz AT TIME ZONE 'Asia/Seoul'), LEAST($__timeTo()::timestamptz, now()) AT TIME ZONE 'Asia/Seoul', interval '1 ${unit}') d, unnest(ARRAY['찜', '가입 상품', '마감 알림', '시작 알림', '만기 알림']) m) t GROUP BY 1, 2 ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
@@ -1369,6 +1369,104 @@
           "decimals": 0
         },
         "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "운영진 요청 실패",
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "운영진 요청 실패 로그",
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 10
+      },
+      "description": "운영진 명단(MONITORING_OPERATORS)에 있는 사람이 로그인한 상태로 보낸 요청 중 실패한 것. 최근 90일만 보관한다.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${db}"
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT to_char(occurred_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI:SS') AS \"시각\", operator_name AS \"이름\", request AS \"무슨 요청\", coalesce(reason, '원인 정보 없음') AS \"실패 원인\", CASE WHEN status >= 500 THEN '서버 오류' WHEN status = 401 THEN '로그인 필요' WHEN status = 403 THEN '권한 없음' WHEN status = 404 THEN '대상 없음' WHEN status = 409 THEN '중복·충돌' WHEN status = 429 THEN '요청 과다' ELSE '잘못된 요청' END || ' (' || concat_ws(', ', status::text, error_code) || ')' AS \"에러 종류\", exception AS \"발생 위치\" FROM operator_request_failure WHERE $__timeFilter(occurred_at) ORDER BY occurred_at DESC LIMIT 200",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${db}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "실패한 요청이 없습니다"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "시각"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "이름"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "에러 종류"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "발생 위치"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              }
+            ]
+          }
+        ]
       },
       "options": {}
     }

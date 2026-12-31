@@ -60,6 +60,7 @@ services:
       # 운영 대시보드 지표 (docs/implementation/monitoring.md)
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       METRICS_ENVIRONMENT: ${METRICS_ENVIRONMENT:-qa}
+      MONITORING_OPERATORS: ${MONITORING_OPERATORS:-}
     # nginx를 거쳐서만 들어온다
     expose:
       - "8080"

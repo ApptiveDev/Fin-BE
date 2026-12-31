@@ -10,3 +10,4 @@ spring:
         generate_statistics: true   # 쿼리 수 기반 N+1 회귀 테스트용 (테스트 프로파일 전용)
 monitoring:
   metrics-token: test-metrics-token
+  operators: "운영자:Operator@example.com, 잘못된항목"

@@ -122,6 +122,7 @@ jobs:
           # 운영 대시보드. 등록하지 않으면 해당 기능만 꺼진다(docs/implementation/monitoring.md).
           METRICS_ENVIRONMENT: ${{ github.ref_name == 'release' && 'prod' || 'qa' }}
           METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+          MONITORING_OPERATORS: ${{ secrets.MONITORING_OPERATORS }}
           GRAFANA_DB_PASSWORD: ${{ secrets.GRAFANA_DB_PASSWORD }}
           GRAFANA_PDC_TOKEN: ${{ secrets.GRAFANA_PDC_TOKEN }}
           GRAFANA_PDC_CLUSTER: ${{ vars.GRAFANA_PDC_CLUSTER }}
@@ -156,7 +157,7 @@ jobs:
             for name in SPRING_PROFILES_ACTIVE SERVER_NAME FRONTEND_URL POSTGRES_PASSWORD JWT_SECRET \
                 GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET KAKAO_CLIENT_ID KAKAO_CLIENT_SECRET \
                 RESEND_API_KEY UNSUBSCRIBE_SIGNING_SECRET FRONTEND_BASE_URL \
-                METRICS_ENVIRONMENT METRICS_TOKEN GRAFANA_DB_PASSWORD \
+                METRICS_ENVIRONMENT METRICS_TOKEN MONITORING_OPERATORS GRAFANA_DB_PASSWORD \
                 GRAFANA_PDC_TOKEN GRAFANA_PDC_CLUSTER GRAFANA_HOSTED_ID \
                 POSTGRES_USER MAIL_FROM EMAIL_LOGO_URL CLOUD_SQL_INSTANCE COMPOSE_FILE; do
               # 작은따옴표로 감싸 compose가 값을 그대로 읽게 한다.

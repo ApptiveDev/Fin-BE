@@ -45,6 +45,10 @@ class DailyMetricSnapshotIntegrationTest extends IntegrationTestSupport {
                 createActivity(user);
             }
         }
+        // 명단(application-test.yml의 monitoring.operators)에 있는 구글 계정
+        long teamMember = createUser("RECOMMENDATION");
+        jdbcTemplate.update("UPDATE users SET account_email = 'operator@example.com' WHERE id = ?", teamMember);
+        createActivity(teamMember);
 
         Map<String, Object> after = record();
 

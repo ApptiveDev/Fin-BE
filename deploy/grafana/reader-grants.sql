@@ -15,9 +15,10 @@ ALTER ROLE grafana_reader SET statement_timeout = '10s';
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_reader;
 GRANT USAGE ON SCHEMA public TO grafana_reader;
-GRANT SELECT (id, provider, user_role, created_at) ON users TO grafana_reader;
+GRANT SELECT (id, provider, user_role, is_team_member, created_at) ON users TO grafana_reader;
 GRANT SELECT (id, user_id, created_at) ON my_fin TO grafana_reader;
 GRANT SELECT (id, user_id, notification_type, status, created_at) ON notification_setting TO grafana_reader;
 GRANT SELECT (id, setting_id, send_date, status) ON notification_schedule TO grafana_reader;
 GRANT SELECT (id, user_id, created_at) ON subscription_registration TO grafana_reader;
 GRANT SELECT ON daily_metric_snapshot TO grafana_reader;
+GRANT SELECT ON operator_request_failure TO grafana_reader;
