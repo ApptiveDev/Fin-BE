@@ -55,7 +55,7 @@ flowchart TB
 - [ ] 공개 저장소에는 `.tf`, `.terraform.lock.hcl`, 예시 변수만 커밋한다. 실제 변수 파일, `.terraform/`, state·백업, 저장한 plan, 인증 파일은 제외한다. [sensitive 값도 state에 남을 수 있어](https://developer.hashicorp.com/terraform/language/manage-sensitive-data) 앱 시크릿은 Terraform에 넣지 않는다.
 - [ ] 외부 PR은 운영 인증과 state 없이 격리된 러너에서 fmt와 validate만 수행한다. 보호된 브랜치에서 plan을 검토하고 승인 후 같은 plan을 적용한다. 상세 출력과 파일은 공개 로그, PR 댓글, 공개 아티팩트에 남기지 않는다.
 - [ ] 인프라 변경, 앱 배포, 수집 계정을 분리한다. JSON 키 없이 [GitHub OIDC와 WIF](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)를 사용한다. 저장소·조직 ID와 허용 워크플로, 실행 ref, 환경을 작업별로 제한한다. 수집 계정에는 sudo를 주지 않는다.
-- [ ] Fin-BE 운영 배포는 보호된 `release`와 GitHub Environment 승인으로 제한한다. Fin-API 예약 실행은 기본 브랜치에서 시작해 `release` 코드를 체크아웃한다. 수동 승인이나 일괄적인 `release` ref 제한으로 예약 수집이 막히지 않는지 확인한다.
+- [ ] Fin-BE 운영 배포는 보호된 `release`와 GitHub Environment 승인으로 제한한다. Fin-API Environment `prod`도 `release` 실행만 받는다. 예약 실행은 기본 브랜치에서만 돌기 때문에 main의 예약 실행이 `release` 브랜치 실행을 따로 띄운다(Fin-API#28). 수동 승인을 걸면 예약 수집이 멈추므로 승인자는 두지 않는다.
 
 ## 2. 첫 배포 전에 바꿀 코드와 설정
 
@@ -64,8 +64,8 @@ flowchart TB
 | [Compose](../../deploy/docker-compose.yml) | backend가 postgres에 의존하고 JDBC 주소와 사용자가 고정됨 | dev의 로컬 DB와 볼륨은 유지한다. prod에서는 postgres를 띄우지 않고 backend가 Compose 내부의 Proxy에 연결하도록 분리한다. Proxy 포트는 호스트의 `127.0.0.1:5678`에만 매핑한다. |
 | [배포 워크플로](../../.github/workflows/deploy.yml)와 [원격 스크립트](../../deploy/remote-deploy.sh) | 서버로 기본 Compose 파일과 환경변수를 전송 | 운영용 파일과 DB 설정도 전달하고 pull, up, 상태 확인, 로그에 같은 Compose 구성을 사용한다. 필수 값이 비었으면 배포 전에 실패시킨다. |
 | [Fin-API 수집](https://github.com/ApptiveDev/Fin-API/blob/main/.github/workflows/_collect.yml) | 두 잡 모두 DB 사용자와 DB 이름이 고정됨 | 기존 러너 15432 → VM 5678 터널을 유지한다. 두 잡에 수집 전용 계정을 적용하고 상품·캘린더·배치 메타데이터 쓰기 권한을 검증한다. |
-| [Nginx](../../deploy/nginx/templates/default.conf.template) | 전체 경로를 백엔드로 프록시 | 인증서 갱신용 경로를 준비한다. Actuator는 내부 관리 포트로 분리해 외부에서 접근할 수 없도록 한다. |
-| 모니터링 | Fin-BE main에 Prometheus 설정 없음 | Actuator와 Micrometer Prometheus 레지스트리를 추가한다. Alloy가 내부 지표를 수집해 Grafana Cloud로 전송한다. |
+| [Nginx](../../deploy/nginx/templates/default.conf.template) | 전체 경로를 백엔드로 프록시 | 인증서 갱신용 경로(`/.well-known/acme-challenge/`)를 준비한다. Actuator는 [운영 대시보드](monitoring.md)대로 `METRICS_TOKEN`으로 막고 Grafana Cloud가 밖에서 읽는다. |
+| 모니터링 | Fin-BE main에 Prometheus 설정 없음 | Actuator와 Prometheus 지표는 [운영 대시보드](monitoring.md)에서 구현했다(#76). prod는 같은 방식으로 `fin-db-prod`, `fin-api-prod`를 만든다. |
 
 ### 환경별 값
 
@@ -93,7 +93,7 @@ flowchart TB
 ## 4. 오픈 점검표와 장애 대응
 
 - [ ] 비로그인 탐색, Google·Kakao 로그인과 로그아웃, 추천 목록·상세·찜의 값 일치, 캘린더를 확인한다. 테스트 계정으로 메일 인증과 수신거부 링크의 도메인과 동작을 확인한다.
-- [ ] 외부에서 Swagger, Actuator, DB에 접근할 수 없는지 확인한다. dev와 prod 토큰이 서로 통하지 않고 dev 배포가 운영 DB에 쓰지 않는지 확인한다.
+- [ ] 외부에서 Swagger와 DB에 접근할 수 없고, Actuator는 토큰 없이 거부되는지 확인한다. dev와 prod 토큰이 서로 통하지 않고 dev 배포가 운영 DB에 쓰지 않는지 확인한다.
 - [ ] Grafana에서 외부 HTTPS 가용성, 5xx, p95, JVM·VM 메모리, swap, 디스크, HikariCP 대기를 확인한다. Cloud SQL의 연결 수와 저장 공간도 점검한다. 알림을 시험 발송한다.
 - [ ] 한국 시간 기준 [상품 수집](https://github.com/ApptiveDev/Fin-API/blob/main/.github/workflows/collect.yml)은 매월 2·16일 04:00, [캘린더](https://github.com/ApptiveDev/Fin-API/blob/main/.github/workflows/calendar.yml)는 매일 05:17, 백엔드 메일 발송은 09:00이다. [예약 실행 지연·누락](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)에 대비해 잡 실패와 별도로 마지막 성공 시각을 점검한다. 08:00까지 당일 캘린더가 갱신되지 않으면 담당자에게 알리고 재실행 여부를 판단한다.
 - [ ] 별도 인스턴스에 PITR 복원을 연습하고 데이터와 재연결을 검증한다. 이전 앱 버전과 스키마 호환성, 복구 시간, 복구 가능한 마지막 시각을 기록한다.

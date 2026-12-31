@@ -7,6 +7,8 @@ chmod 600 .env
 sudo docker login ghcr.io -u github-actions --password-stdin
 # nginx는 태그가 고정이라 버전을 올린 배포에서만 새로 받는다.
 # postgres는 태그(pg16)가 움직여서 받으면 DB가 재시작될 수 있으므로 여기서 받지 않는다.
+# prod의 postgres(Cloud SQL Auth Proxy)는 태그가 고정이라, 버전을 올리면 아래 up이 없는 이미지로 보고 받는다.
+# 서비스 구성은 .env의 COMPOSE_FILE을 따른다(prod는 docker-compose.prod.yml을 덮어쓴다).
 sudo docker compose pull backend nginx
 sudo docker logout ghcr.io
 
