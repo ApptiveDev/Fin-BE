@@ -164,7 +164,14 @@ OS Login을 켜면 메타데이터 SSH 키로는 접속할 수 없다. 사람도
 
 4. Fin-BE Environment `prod`에 위 값을 등록한다. `release` 브랜치를 만들면 첫 배포가 나간다.
 5. 첫 배포 뒤 `sudo certbot renew --dry-run`으로 nginx를 거치는 갱신 경로를 확인한다.
-6. 수집기도 돌리려면 Fin-API의 `prod` Environment와 `PROD_ENABLED` 변수를 설정한다.
+6. 수집기도 돌리려면 Fin-API의 `prod` Environment와 `PROD_ENABLED` 변수를 설정한다. 수집 계정 `fin_collector`는 테이블 소유자가 아니라서 첫 배포로 테이블이 생긴 뒤 `deploy/collector-grants.sql`을 `fin_backend`로 적용해야 한다. 수집기가 쓰는 테이블만 열고 회원, 찜, 알림 테이블은 열지 않는다. 수집기가 쓰는 테이블이 바뀌면 파일을 고쳐 다시 적용한다. 서버에서는 Proxy가 연 `127.0.0.1:5678`로 붙는다.
+
+   ```bash
+   # 배포 계정 홈의 ~/fin-be/.env에서 fin_backend 비밀번호를 읽는다
+   sudo bash -c 'set -a; . /home/<배포 계정>/fin-be/.env; export PGPASSWORD="$POSTGRES_PASSWORD";
+     docker run --rm -i --network host -e PGPASSWORD postgres:16-alpine \
+       psql -h 127.0.0.1 -p 5678 -U fin_backend -d database -v ON_ERROR_STOP=1' < collector-grants.sql
+   ```
 
 ## 롤백
 
