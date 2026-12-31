@@ -1,26 +1,71 @@
 name: Project status notify
 
 # 운영 이슈보드(조직 Project #14)에서 Status가 바뀐 카드를 Discord로 알린다.
-# 보드 카드 이동은 레포 웹훅으로 오지 않고 Actions 트리거도 없어서 5분마다 조회한다(schedule 최소 간격, 실제로는 더 밀릴 수 있음).
-# 구간은 지난번 성공한 main 실행의 시작 시각부터 이번 실행의 시작 시각까지라서, 실패한 실행의 구간은 다음 성공 때 함께 알린다.
+# 보드 카드 이동은 레포 웹훅으로 오지 않고 Actions 트리거도 없어서 주기적으로 조회한다.
+# schedule은 이 조직 레포에서 몇 시간씩 밀려서(Fin-API calendar.yml 기준 3~20시간) 주기로 쓸 수 없다.
+# 그래서 run이 다음 run을 workflow_dispatch로 띄우는 체인으로 돈다.
+#   - 대기는 environment project-status-poll의 wait timer(5분)가 맡는다. 기다리는 동안 러너를 쓰지 않는다.
+#   - 각 run은 (since, until] 구간을 알리고 다음 run에 since로 until을 넘긴다. 알림이 실패하면 받은 since를 그대로 넘겨 그 구간을 다음 run이 다시 본다.
+#   - 체인이 끊기면(dispatch 실패, 러너 장애) schedule이나 수동 실행이 다시 시작한다. 대기 중이거나 도는 run이 없을 때만 시작하고,
+#     since는 마지막으로 성공한 main run의 시작 시각이라 직전 알림 몇 건이 한 번 더 갈 수 있다.
+#   - 체인을 멈추려면 Actions 탭에서 이 워크플로를 Disable 한다.
+#
+# ⚠️ environment project-status-poll(wait timer 5분)이 없으면 GitHub가 대기 없이 새로 만든다 → run이 쉬지 않고 이어진다.
+# ⚠️ concurrency를 넣지 말 것. 대기 중인 다음 run이 조용히 취소되어 체인이 끊긴다.
+# ⚠️ GITHUB_TOKEN으로 일으킨 이벤트는 새 run을 만들지 않지만 workflow_dispatch는 예외라 체인이 이어진다.
 on:
   schedule:
-    - cron: "*/5 * * * *"
-  # 바로 한 번 돌릴 때 (Actions 탭 → Run workflow). main에 성공 기록이 없으면 최근 10분을 본다.
+    - cron: "17 * * * *"  # 끊긴 체인을 다시 시작하는 용도. 정각은 부하가 몰려 피했다.
   workflow_dispatch:
+    inputs:
+      since:
+        description: 체인이 넘기는 값. 수동 실행할 때는 비워 둔다.
+        required: false
 
 permissions:
   contents: read
-  actions: read
-
-concurrency:
-  group: project-status-notify
-  cancel-in-progress: false
+  actions: write  # 다음 run을 workflow_dispatch로 띄운다
 
 jobs:
+  # 체인 밖에서 시작한 run(schedule, 수동)은 체인이 이미 살아 있으면 여기서 끝낸다.
+  # notify job의 environment 대기 전에 판정해야, 체인 run이 이 run을 대기 중으로 보고 멈추는 일이 없다.
+  gate:
+    name: Check chain
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - name: Check other runs
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          if [ -n "$SINCE" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          alive=0
+          for status in waiting queued in_progress; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/project-status-notify.yml/runs?status=$status&per_page=100" \
+              --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)] | length")
+            alive=$((alive + count))
+          done
+          if [ "$alive" -gt 0 ]; then
+            echo "체인이 이미 돌고 있다 (다른 run $alive개)"
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   notify:
     name: Notify status changes
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
+    environment:
+      name: project-status-poll
+      deployment: false
     steps:
       - name: Checkout sources
         uses: actions/checkout@v6
@@ -30,17 +75,46 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Send changes to Discord
+      - name: Decide window
+        id: window
         env:
           GH_TOKEN: ${{ github.token }}
-          # GITHUB_TOKEN은 조직 보드를 읽지 못해 read:project 권한 토큰을 따로 쓴다.
-          PROJECT_TOKEN: ${{ secrets.PROJECT_READ_TOKEN }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_ISSUE_WEBHOOK_URL }}
+          SINCE: ${{ inputs.since }}
         run: |
-          until=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
-          since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/project-status-notify.yml/runs?branch=main&status=success&per_page=1" \
-            --jq '.workflow_runs[0].run_started_at // empty')
+          until=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          since="$SINCE"
+          if [ -z "$since" ]; then
+            since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/project-status-notify.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].run_started_at // empty')
+          fi
           if [ -z "$since" ]; then
             since=$(date -u -d "$until - 10 minutes" +%Y-%m-%dT%H:%M:%SZ)
           fi
-          python tools/notify_project_status.py --since "$since" --until "$until"
+          echo "since=$since" >> "$GITHUB_OUTPUT"
+          echo "until=$until" >> "$GITHUB_OUTPUT"
+
+      - name: Send changes to Discord
+        id: send
+        env:
+          # GITHUB_TOKEN은 조직 보드를 읽지 못해 read:project 권한 토큰을 따로 쓴다.
+          PROJECT_TOKEN: ${{ secrets.PROJECT_READ_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_ISSUE_WEBHOOK_URL }}
+          SINCE: ${{ steps.window.outputs.since }}
+          UNTIL: ${{ steps.window.outputs.until }}
+        run: python tools/notify_project_status.py --since "$SINCE" --until "$UNTIL"
+
+      # 알림이 실패해도 체인은 잇는다. 다른 run이 이미 대기 중이면(체인이 둘로 겹침) 여기서 끊어 하나로 합친다.
+      - name: Start next run
+        if: always() && steps.window.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_SINCE: ${{ steps.send.outcome == 'success' && steps.window.outputs.until || steps.window.outputs.since }}
+        run: |
+          waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/project-status-notify.yml/runs?status=waiting&per_page=100" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)] | length")
+          if [ "$waiting" -gt 0 ]; then
+            echo "다른 run이 이미 대기 중이라 체인을 여기서 끝낸다"
+            exit 0
+          fi
+          gh workflow run project-status-notify.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f since="$NEXT_SINCE"
+          echo "다음 run 시작 (since=$NEXT_SINCE)"
